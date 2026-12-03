@@ -5,6 +5,7 @@ import { Package } from "lucide-react";
 import { SyncDashboard } from "@/components/productos/SyncDashboard";
 import { UploadProductsBtn } from "@/components/productos/UploadProductsBtn";
 import { ProductsTable } from "@/components/productos/ProductsTable";
+import { UltimaCargaValery } from "@/components/valery/UltimaCargaValery";
 import RequirePermission from "@/components/auth/RequirePermission";
 import { PERMISOS_PRODUCTOS } from "@/lib/permissions";
 
@@ -19,8 +20,9 @@ export default function ProductosPage() {
                             Inventario y Productos
                         </h1>
                         <p className="text-muted-foreground mt-2">
-                            Gestiona tu catálogo local y sincronízalo automáticamente con WooCommerce vía AWS.
+                            Productos, precios y existencias de Valery. La tienda web se actualiza subiendo el Excel.
                         </p>
+                        <UltimaCargaValery className="mt-1" />
                     </div>
                     <UploadProductsBtn />
                 </div>
@@ -29,9 +31,9 @@ export default function ProductosPage() {
                 <div className="grid gap-6 [&>*]:min-w-0">
                     <Card className="shadow-md border-border/40">
                         <CardHeader>
-                            <CardTitle className="text-xl">Datos Locales</CardTitle>
+                            <CardTitle className="text-xl">Productos de Valery</CardTitle>
                             <CardDescription>
-                                Aquí puedes ver los productos actualmente almacenados en la base de datos local.
+                                Existencia de la última carga de Valery, menos lo vendido en la app desde entonces.
                             </CardDescription>
                         </CardHeader>
                         <CardContent>
@@ -44,14 +46,14 @@ export default function ProductosPage() {
                         <Card className="shadow-md border-border/40 overflow-hidden">
                             <CardHeader className="bg-blue-50/50 dark:bg-blue-950/20 border-b border-border/40">
                                 <CardTitle className="text-xl flex items-center gap-2">
-                                    Centro de Sincronización
+                                    Tienda web (WooCommerce)
                                     <span className="relative flex h-3 w-3 ml-2">
                                         <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-blue-400 opacity-75"></span>
                                         <span className="relative inline-flex rounded-full h-3 w-3 bg-blue-500"></span>
                                     </span>
                                 </CardTitle>
                                 <CardDescription>
-                                    Sube un Excel y observa el progreso asíncrono hacia WooCommerce.
+                                    Sube el Excel de Valery para actualizar precios y existencias en la tienda web, y sigue aquí su avance.
                                 </CardDescription>
                             </CardHeader>
                             <CardContent className="p-0">
