@@ -109,7 +109,7 @@ export function ClientesTable({ refreshTrigger }: Props) {
                         ) : clientes.length === 0 ? (
                             <tr>
                                 <td colSpan={8} className="text-center py-12 text-muted-foreground text-sm">
-                                    {search ? "No se encontraron resultados para tu búsqueda." : "Aún no hay clientes. Sube un Excel para comenzar."}
+                                    {search ? "No se encontraron resultados para tu búsqueda." : "No hay clientes para mostrar."}
                                 </td>
                             </tr>
                         ) : (

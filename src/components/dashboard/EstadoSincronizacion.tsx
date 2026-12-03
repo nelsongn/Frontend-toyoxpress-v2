@@ -10,6 +10,8 @@ export interface DatosSincronizacion {
         conError24h: number;
         ultimoProcesadoEn: string | null;
     };
+    /** Última carga de Valery a Postgres; null si la app aún lee de Mongo (opcional en backends viejos) */
+    valery?: { ultimaCarga: string | null } | null;
     productos: {
         archivo: string;
         estado: "pending" | "processing" | "completed" | "failed";
@@ -65,9 +67,13 @@ export function EstadoSincronizacion({ datos, verPedidos, verProductos }: Props)
 
     if (!verPedidos && !verProductos) return null;
 
-    const { pedidos, productos } = datos;
+    const { pedidos, productos, valery } = datos;
     const avisos: { nivel: Nivel; texto: string }[] = [];
     const detalles: string[] = [];
+
+    if (valery) {
+        detalles.push(`Última carga de Valery ${haceCuanto(valery.ultimaCarga, ahora)}`);
+    }
 
     if (verPedidos) {
         if (pedidos.conError24h > 0) {
@@ -84,16 +90,16 @@ export function EstadoSincronizacion({ datos, verPedidos, verProductos }: Props)
         const detenida = enCurso && ahora - new Date(productos.actualizadaEn).getTime() > CARGA_DETENIDA_MS;
 
         if (productos.estado === "failed") {
-            avisos.push({ nivel: "error", texto: "La última carga de productos falló" });
+            avisos.push({ nivel: "error", texto: "La última actualización de la tienda falló" });
         } else if (detenida) {
-            avisos.push({ nivel: "demora", texto: `La carga de productos no avanza desde ${haceCuanto(productos.actualizadaEn, ahora)}` });
+            avisos.push({ nivel: "demora", texto: `La actualización de la tienda no avanza desde ${haceCuanto(productos.actualizadaEn, ahora)}` });
         }
 
         if (enCurso && !detenida) {
-            detalles.push(`Cargando productos: lote ${productos.lotesProcesados} de ${productos.lotesTotales}`);
+            detalles.push(`Actualizando la tienda: lote ${productos.lotesProcesados} de ${productos.lotesTotales}`);
         } else {
             const fallidos = productos.fallidos > 0 ? `, ${productos.fallidos} fallidos` : "";
-            detalles.push(`Última carga de productos ${haceCuanto(productos.actualizadaEn, ahora)} (${productos.actualizados} actualizados, ${productos.creados} nuevos${fallidos})`);
+            detalles.push(`Última subida del Excel a la tienda ${haceCuanto(productos.actualizadaEn, ahora)} (${productos.actualizados} actualizados, ${productos.creados} nuevos${fallidos})`);
         }
     }
 
