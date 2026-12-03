@@ -6,6 +6,7 @@ import { BarrasMes } from "./BarrasMes";
 import { BarraCelda, EstadoCarga, FilaKpis, FranjaDetalle, Kpi, Panel, Tabla, td, tdNum, th, thNum, useAnalitica } from "./Bloques";
 import { diasDelMes, fecha, mesLargo, num, pct, usd } from "./formato";
 import { BuscarCliente, EstadoCuenta } from "./EstadoCuentaCliente";
+import { PorCobrarVendedor } from "./PorCobrarVendedor";
 
 interface Cobros {
     mensual: { mes: string; cobrado: number; pagos: number }[];
@@ -23,8 +24,9 @@ interface Datos {
 export function VistaCobranza() {
     // Mes elegido en el gráfico de cobros: cambia los cobros por vendedor y por cliente
     const [mes, setMes] = useState<string | null>(null);
-    // Cliente elegido en el buscador: se muestra su estado de cuenta
-    const [clienteId, setClienteId] = useState<number | null>(null);
+    // Cliente elegido (en el buscador o en la lista de un vendedor): se muestra su estado de cuenta
+    // junto al lugar donde se eligió
+    const [cliente, setCliente] = useState<{ id: number; origen: "buscador" | "vendedor" } | null>(null);
     const { datos, error, cargando } = useAnalitica<Datos>("cobranza");
     const rangoMes = mes && datos ? diasDelMes(mes, datos.periodo.desde, datos.periodo.hasta) : null;
     const detalleMes = useAnalitica<Datos>(rangoMes ? `cobranza?desde=${rangoMes.desde}&hasta=${rangoMes.hasta}` : null);
@@ -68,12 +70,22 @@ export function VistaCobranza() {
                 </Panel>
 
                 <Panel titulo="Buscar cliente" detalle="Escribe el nombre, el RIF o el código para ver sus datos y su estado de cuenta.">
-                    <BuscarCliente onElegir={(c) => setClienteId(c.id)} />
-                    {!clienteId && <p className="mt-3 text-xs text-muted-foreground">Al elegir un cliente aparece abajo su saldo, lo que tiene vencido, sus documentos pendientes y sus movimientos.</p>}
+                    <BuscarCliente onElegir={(c) => setCliente({ id: c.id, origen: "buscador" })} />
+                    {cliente?.origen !== "buscador" && <p className="mt-3 text-xs text-muted-foreground">Al elegir un cliente aparece abajo su saldo, lo que tiene vencido, sus documentos pendientes y sus movimientos.</p>}
                 </Panel>
             </div>
 
-            {clienteId && <EstadoCuenta key={clienteId} clienteId={clienteId} hasta={datos.periodo.hasta} onCerrar={() => setClienteId(null)} />}
+            {cliente?.origen === "buscador" && (
+                <EstadoCuenta key={cliente.id} clienteId={cliente.id} hasta={datos.periodo.hasta} onCerrar={() => setCliente(null)} />
+            )}
+
+            <PorCobrarVendedor
+                clienteSeleccionado={cliente?.origen === "vendedor" ? cliente.id : null}
+                onElegirCliente={(id) => setCliente({ id, origen: "vendedor" })}
+                estadoCuenta={cliente?.origen === "vendedor" && (
+                    <EstadoCuenta key={cliente.id} clienteId={cliente.id} hasta={datos.periodo.hasta} onCerrar={() => setCliente(null)} />
+                )}
+            />
 
             <Panel titulo="Cobros por mes" detalle="Pagos de clientes registrados en cuentas por cobrar. Haz clic en una barra para ver ese mes en las tablas de abajo.">
                 <BarrasMes
