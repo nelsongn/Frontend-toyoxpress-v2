@@ -3,7 +3,7 @@
 import { Card, CardHeader, CardTitle, CardContent, CardDescription } from "@/components/ui/card";
 import { Package } from "lucide-react";
 import { SyncDashboard } from "@/components/productos/SyncDashboard";
-import { UploadProductsBtn } from "@/components/productos/UploadProductsBtn";
+import { ActualizarTiendaBtn } from "@/components/productos/ActualizarTiendaBtn";
 import { ProductsTable } from "@/components/productos/ProductsTable";
 import { UltimaCargaValery } from "@/components/valery/UltimaCargaValery";
 import RequirePermission from "@/components/auth/RequirePermission";
@@ -20,11 +20,11 @@ export default function ProductosPage() {
                             Inventario y Productos
                         </h1>
                         <p className="text-muted-foreground mt-2">
-                            Productos, precios y existencias de Valery. La tienda web se actualiza subiendo el Excel.
+                            Productos, precios y existencias de Valery. La tienda web se actualiza sola después de cada carga.
                         </p>
                         <UltimaCargaValery className="mt-1" />
                     </div>
-                    <UploadProductsBtn />
+                    <ActualizarTiendaBtn />
                 </div>
 
                 {/* min-w-0: las tarjetas no se estiran con la tabla; la tabla se desplaza dentro */}
@@ -53,7 +53,7 @@ export default function ProductosPage() {
                                     </span>
                                 </CardTitle>
                                 <CardDescription>
-                                    Sube el Excel de Valery para actualizar precios y existencias en la tienda web, y sigue aquí su avance.
+                                    Después de cada carga de Valery, los precios y existencias pasan solos a la tienda web. Aquí se ve el avance.
                                 </CardDescription>
                             </CardHeader>
                             <CardContent className="p-0">

@@ -237,7 +237,7 @@ export function SyncDashboard() {
                             </div>
                         )}
                     </div>
-                    <p className="text-center text-xs text-muted-foreground">Sube un nuevo Excel para iniciar otra sincronización.</p>
+                    <p className="text-center text-xs text-muted-foreground">La próxima actualización empieza sola con la siguiente carga de Valery.</p>
                 </div>
             );
         }
@@ -247,7 +247,7 @@ export function SyncDashboard() {
                 <CloudUpload className="h-16 w-16 mb-4 text-muted-foreground/30" />
                 <h3 className="text-lg font-medium text-foreground">Esperando Carga de Inventario</h3>
                 <p className="max-w-sm mt-2">
-                    Cuando subas un archivo Excel, el proceso asíncrono hacia WooCommerce comenzará y verás las métricas aquí.
+                    Cuando termine la próxima carga de Valery, la actualización hacia WooCommerce empezará sola y verás aquí su avance.
                 </p>
             </div>
         );
