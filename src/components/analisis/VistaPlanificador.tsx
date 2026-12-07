@@ -5,6 +5,7 @@ import { AlertCircle, CheckCircle2, Download, FileSpreadsheet, Save } from "luci
 import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { PedidosEnCamino } from "./PedidosEnCamino";
+import { BorradoresPedido } from "./BorradoresPedido";
 import { Confianza, ListaProveedor, OpcionCruce, SelectorArticulo } from "./ListaProveedor";
 import { ArticuloProveedor, excelParaProveedor } from "./exportarPedido";
 import { BarraCelda, EstadoCarga, mensajeError, FilaKpis, Kpi, Panel, Tabla, td, tdCodigo, tdNum, th, thNum, useAnalitica } from "./Bloques";
@@ -259,6 +260,7 @@ export function VistaPlanificador() {
                 </div>
             )}
 
+            <BorradoresPedido recarga={recarga} onCambio={() => setRecarga((n) => n + 1)} />
             <PedidosEnCamino recarga={recarga} onCambio={() => setRecarga((n) => n + 1)} />
 
             <Panel

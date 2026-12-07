@@ -6,6 +6,7 @@ import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { EstadoCarga, FilaKpis, Kpi, mensajeError, Panel, Tabla, td, tdNum, th, thNum, useAnalitica } from "./Bloques";
 import { fecha, num, usd } from "./formato";
+import { FacturaModal } from "./FacturaYRepuesto";
 
 interface ClienteEncontrado { id: number; nombre: string; rif: string; vendedor: string; saldo: number; vencido: number }
 
@@ -75,7 +76,7 @@ export function BuscarCliente({ onElegir }: { onElegir: (c: ClienteEncontrado) =
 
 /** Pago o nota de crédito aplicado en parte a un documento: monto es lo aplicado, total lo que fue el pago. */
 interface Abono { tipo: string; etiqueta: string; numero: string; fecha: string; monto: number; total: number }
-interface Documento { tipo: string; etiqueta: string; numero: string; emision: string; vencimiento?: string | null; monto: number; saldo: number; dias_vencido?: number; abonos?: Abono[] }
+interface Documento { tipo: string; etiqueta: string; numero: string; documento_venta_id?: number | null; emision: string; vencimiento?: string | null; monto: number; saldo: number; dias_vencido?: number; abonos?: Abono[] }
 interface Estado {
     datosAl: string;
     cliente: {
@@ -95,6 +96,8 @@ interface Estado {
 export function EstadoCuenta({ clienteId, hasta, onCerrar }: { clienteId: number; hasta: string; onCerrar: () => void }) {
     // Los movimientos no se muestran: se piden solo los de hoy para no traer datos de más
     const { datos, error, cargando } = useAnalitica<Estado>(`clientes/${clienteId}/estado-cuenta?desde=${hasta}&hasta=${hasta}`, { conservar: true });
+    // Factura abierta con sus repuestos (pedido de Javier: llegar desde aquí a las piezas que compró)
+    const [factura, setFactura] = useState<number | null>(null);
 
     if (!datos) return <EstadoCarga cargando={cargando} error={error} />;
     const c = datos.cliente;
@@ -161,7 +164,7 @@ export function EstadoCuenta({ clienteId, hasta, onCerrar }: { clienteId: number
                 <Kpi titulo="Compras 12 meses" valor={usd(r.compras12)} detalle={`${num(r.facturas12)} facturas`} extra={[`Última compra: ${fecha(r.ultima_compra)}`, `Último pago: ${fecha(r.ultimo_pago)}`]} />
             </FilaKpis>
 
-            <Panel titulo="Documentos pendientes" detalle="Facturas y notas de débito con saldo, de la más vieja a la más nueva. En rojo, vencidas hace más de 30 días.">
+            <Panel titulo="Documentos pendientes" detalle="Facturas y notas de débito con saldo, de la más vieja a la más nueva. En rojo, vencidas hace más de 30 días. Toca una factura para ver sus repuestos.">
                 {!datos.pendientes.length ? (
                     <p className="text-sm text-muted-foreground">No tiene documentos pendientes.</p>
                 ) : (
@@ -171,7 +174,15 @@ export function EstadoCuenta({ clienteId, hasta, onCerrar }: { clienteId: number
                             {datos.pendientes.map((p) => (
                                 <Fragment key={`${p.tipo}-${p.numero}`}>
                                     <tr>
-                                        <td className={td}>{p.etiqueta} <span className="font-mono text-xs">{p.numero}</span></td>
+                                        <td className={td}>
+                                            {p.documento_venta_id ? (
+                                                <button type="button" onClick={() => setFactura(p.documento_venta_id!)} className="text-left text-primary underline-offset-2 hover:underline">
+                                                    {p.etiqueta} <span className="font-mono text-xs">{p.numero}</span>
+                                                </button>
+                                            ) : (
+                                                <>{p.etiqueta} <span className="font-mono text-xs">{p.numero}</span></>
+                                            )}
+                                        </td>
                                         <td className={cn(td, "whitespace-nowrap")}>{fecha(p.emision)}</td>
                                         <td className={cn(td, "whitespace-nowrap")}>{fecha(p.vencimiento)}</td>
                                         <td className={cn(tdNum, (p.dias_vencido ?? 0) > 30 ? "font-semibold text-red-600 dark:text-red-400" : (p.dias_vencido ?? 0) > 0 && "text-red-600 dark:text-red-400")}>
@@ -205,6 +216,7 @@ export function EstadoCuenta({ clienteId, hasta, onCerrar }: { clienteId: number
                     </p>
                 )}
             </Panel>
+            <FacturaModal documentoId={factura} onClose={() => setFactura(null)} />
         </div>
     );
 }
