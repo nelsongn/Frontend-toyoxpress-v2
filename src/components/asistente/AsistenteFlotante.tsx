@@ -2,13 +2,14 @@
 
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { usePathname } from "next/navigation";
-import { Eye, Loader2, Maximize2, Minimize2, Plus, Send, Sparkles, X } from "lucide-react";
+import { Eye, History, Loader2, Maximize2, Minimize2, Plus, Send, Sparkles, X } from "lucide-react";
 import axios from "axios";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { useAuthStore } from "@/lib/store/useAuthStore";
 import { ordenarContexto, useContexto } from "@/lib/store/useContextoAsistente";
 import { TextoMarkdown } from "./TextoMarkdown";
+import { HistorialAsistente } from "./HistorialAsistente";
 
 /**
  * Asistente de Análisis (versión 1: solo consulta). Botón flotante abajo a la derecha que abre un
@@ -110,7 +111,10 @@ export function AsistenteFlotante() {
     const [mensajes, setMensajes] = useState<Mensaje[]>([]);
     const [texto, setTexto] = useState("");
     const [cargando, setCargando] = useState(false);
-    const [estado, setEstado] = useState<{ disponible: boolean } | null>(null);
+    const [estado, setEstado] = useState<{ disponible: boolean; historial: boolean } | null>(null);
+    // Conversación guardada en el historial del servidor (null = nueva o sin historial)
+    const [conversacionId, setConversacionId] = useState<number | null>(null);
+    const [vista, setVista] = useState<"chat" | "historial">("chat");
     const finRef = useRef<HTMLDivElement>(null);
     const entradaRef = useRef<HTMLTextAreaElement>(null);
     const pagina = paginaActual(pathname);
@@ -134,6 +138,7 @@ export function AsistenteFlotante() {
             if (guardado && Array.isArray(guardado.mensajes)) {
                 setMensajes(guardado.mensajes);
                 setAbierto(!!guardado.abierto);
+                setConversacionId(typeof guardado.conversacionId === "number" ? guardado.conversacionId : null);
             }
         } catch { /* guardado dañado: se empieza de cero */ }
         setRecuperado(true);
@@ -141,21 +146,21 @@ export function AsistenteFlotante() {
     useEffect(() => {
         if (!recuperado) return;
         try {
-            sessionStorage.setItem(CLAVE_GUARDADO(usuario), JSON.stringify({ mensajes: mensajes.slice(-40), abierto }));
+            sessionStorage.setItem(CLAVE_GUARDADO(usuario), JSON.stringify({ mensajes: mensajes.slice(-40), abierto, conversacionId }));
         } catch { /* sin espacio: no se guarda */ }
-    }, [mensajes, abierto, usuario, recuperado]);
+    }, [mensajes, abierto, conversacionId, usuario, recuperado]);
 
     // Al abrir por primera vez se consulta si el asistente está activado en el servidor
     useEffect(() => {
         if (!abierto || estado) return;
         api.get("/asistente/estado")
-            .then((r) => setEstado({ disponible: !!r.data?.disponible }))
-            .catch(() => setEstado({ disponible: false }));
+            .then((r) => setEstado({ disponible: !!r.data?.disponible, historial: !!r.data?.historial }))
+            .catch(() => setEstado({ disponible: false, historial: false }));
     }, [abierto, estado]);
 
     useEffect(() => {
-        if (abierto) entradaRef.current?.focus();
-    }, [abierto]);
+        if (abierto && vista === "chat") entradaRef.current?.focus();
+    }, [abierto, vista]);
 
     useEffect(() => {
         finRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
@@ -180,8 +185,10 @@ export function AsistenteFlotante() {
             const r = await api.post("/asistente/preguntar", {
                 mensajes: conversacion.filter((m) => !m.error).map((m) => ({ rol: m.rol, texto: m.texto })),
                 pagina: enPantalla,
+                conversacionId,
             }, { timeout: 170_000 });
             setMensajes((prev) => [...prev, { rol: "asistente", texto: r.data.respuesta, herramientas: r.data.herramientas }]);
+            if (typeof r.data.conversacionId === "number") setConversacionId(r.data.conversacionId);
         } catch (e) {
             const err = axios.isAxiosError(e) ? e : null;
             const mensaje = (err?.response?.data as { message?: string } | undefined)?.message
@@ -189,6 +196,31 @@ export function AsistenteFlotante() {
             setMensajes((prev) => [...prev, { rol: "asistente", texto: mensaje, error: true }]);
         } finally {
             setCargando(false);
+        }
+    };
+
+    const nuevaConversacion = () => {
+        setMensajes([]);
+        setConversacionId(null);
+        setTexto("");
+        setVista("chat");
+        entradaRef.current?.focus();
+    };
+
+    const abrirConversacion = async (id: number) => {
+        const r = await api.get(`/asistente/conversaciones/${id}`);
+        const guardados: Mensaje[] = (r.data.mensajes ?? []).map((m: Mensaje) => ({ rol: m.rol, texto: m.texto, herramientas: m.herramientas }));
+        setMensajes(guardados);
+        setConversacionId(id);
+        setTexto("");
+        setVista("chat");
+    };
+
+    // Si se borra la conversación que está abierta, la ventana queda en una nueva
+    const alBorrar = (ids: number[] | "todas") => {
+        if (conversacionId !== null && (ids === "todas" || ids.includes(conversacionId))) {
+            setMensajes([]);
+            setConversacionId(null);
         }
     };
 
@@ -238,8 +270,17 @@ export function AsistenteFlotante() {
                         <Sparkles className="h-4 w-4" />
                     </div>
                     <h2 className="flex-1 text-base font-semibold">Asistente</h2>
+                    {estado?.historial && (
+                        <button type="button" aria-label="Historial de conversaciones" title="Historial" disabled={cargando}
+                            aria-pressed={vista === "historial"}
+                            onClick={() => setVista((v) => (v === "historial" ? "chat" : "historial"))}
+                            className={cn("flex h-10 w-10 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-50",
+                                vista === "historial" && "bg-muted text-foreground")}>
+                            <History className="h-[18px] w-[18px]" />
+                        </button>
+                    )}
                     <button type="button" aria-label="Nueva conversación" title="Nueva conversación" disabled={cargando}
-                        onClick={() => { setMensajes([]); setTexto(""); entradaRef.current?.focus(); }}
+                        onClick={nuevaConversacion}
                         className="flex h-10 w-10 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-50">
                         <Plus className="h-[18px] w-[18px]" />
                     </button>
@@ -255,6 +296,9 @@ export function AsistenteFlotante() {
                     </button>
                 </div>
 
+                {vista === "historial" ? (
+                    <HistorialAsistente actual={conversacionId} onAbrir={abrirConversacion} onBorradas={alBorrar} onVolver={() => setVista("chat")} />
+                ) : (<>
                 {viendo.length > 0 && (
                     <div className="flex items-start gap-2 border-b border-border bg-muted/60 px-4 py-2 text-xs text-muted-foreground"
                         title="El asistente sabe qué tienes abierto: puedes preguntar por «este cliente» o «este repuesto»">
@@ -345,6 +389,7 @@ export function AsistenteFlotante() {
                         Puede equivocarse: revisa las cifras importantes. Solo consulta datos, no cambia nada.
                     </p>
                 </form>
+                </>)}
             </aside>
         </>
     );
