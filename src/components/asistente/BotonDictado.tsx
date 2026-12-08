@@ -26,6 +26,20 @@ function claseReconocedor(): ClaseReconocedor | null {
     return w.SpeechRecognition ?? w.webkitSpeechRecognition ?? null;
 }
 
+/**
+ * En iPhone y iPad solo Safari deja dictar a las páginas web. Chrome, Edge, Firefox y los navegadores
+ * dentro de apps traen el reconocedor pero falla con "service-not-allowed" (WebKit, bug 239816).
+ */
+export function navegadorPermiteDictar(ua: string, puntosTactiles: number): boolean {
+    const ios = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && puntosTactiles > 1);
+    if (!ios) return true;
+    return /Version\/[\d.]+.*Safari\//.test(ua) && !/CriOS|FxiOS|EdgiOS|OPiOS|GSA\//.test(ua);
+}
+
+function puedeDictar(): boolean {
+    return claseReconocedor() !== null && navegadorPermiteDictar(navigator.userAgent, navigator.maxTouchPoints ?? 0);
+}
+
 const sinCambios = () => () => {};
 
 export const ESCUCHANDO = "Escuchando… habla y toca el micrófono para terminar. Revisa el texto antes de enviar.";
@@ -33,7 +47,7 @@ export const ESCUCHANDO = "Escuchando… habla y toca el micrófono para termina
 const PERMISO = "El navegador no dejó usar el micrófono. Permítelo en el candado junto a la dirección de la página.";
 const ERRORES: Record<string, string> = {
     "not-allowed": PERMISO,
-    "service-not-allowed": PERMISO,
+    "service-not-allowed": "Este navegador no permite dictar en páginas web. Usa el micrófono del teclado o abre la app en Safari.",
     "no-speech": "No te escuché. Toca el micrófono y vuelve a intentarlo.",
     "audio-capture": "No encontré un micrófono en este equipo.",
     network: "El dictado necesita internet y no pudo conectarse.",
@@ -50,7 +64,7 @@ type Props = {
 };
 
 export function BotonDictado({ texto, alCambiar, detener, alAviso, maximo }: Props) {
-    const soportado = useSyncExternalStore(sinCambios, () => claseReconocedor() !== null, () => false);
+    const soportado = useSyncExternalStore(sinCambios, puedeDictar, () => false);
     const [escuchando, setEscuchando] = useState(false);
     const reconocedorRef = useRef<Reconocedor | null>(null);
 
