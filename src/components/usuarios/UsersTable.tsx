@@ -17,6 +17,7 @@ interface Usuario {
     email: string;
     vendedor?: number;
     permissions?: Record<string, boolean>;
+    ultimoIngreso?: string | null;
 }
 
 const COLOR_MARCA = '#a32240';
@@ -29,6 +30,29 @@ function iniciales(nombre: string) {
 
 function codigoVendedor(v?: number) {
     return v && v > 0 ? (v <= 9 ? `0${v}` : String(v)) : null;
+}
+
+const ZONA = "America/Caracas";
+const diaEnZona = (d: Date) =>
+    new Intl.DateTimeFormat("en-CA", { timeZone: ZONA, year: "numeric", month: "2-digit", day: "2-digit" }).format(d);
+const horaEnZona = (d: Date) =>
+    new Intl.DateTimeFormat("es-VE", { timeZone: ZONA, hour: "numeric", minute: "2-digit" }).format(d);
+
+/** Último ingreso en hora de Venezuela: "Hoy, 9:15 a. m.", "Ayer, …", "5 dic, …" (con año si no es este). */
+function textoIngreso(iso?: string | null): { corto: string; completo: string } | null {
+    if (!iso) return null;
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return null;
+    const ahora = new Date();
+    const dia = diaEnZona(d);
+    const completo = new Intl.DateTimeFormat("es-VE", { timeZone: ZONA, dateStyle: "full", timeStyle: "short" }).format(d);
+    if (dia === diaEnZona(ahora)) return { corto: `Hoy, ${horaEnZona(d)}`, completo };
+    if (dia === diaEnZona(new Date(ahora.getTime() - 86_400_000))) return { corto: `Ayer, ${horaEnZona(d)}`, completo };
+    const mismoAnio = dia.slice(0, 4) === diaEnZona(ahora).slice(0, 4);
+    const fecha = new Intl.DateTimeFormat("es-VE", {
+        timeZone: ZONA, day: "numeric", month: "short", ...(mismoAnio ? {} : { year: "numeric" }),
+    }).format(d);
+    return { corto: `${fecha}, ${horaEnZona(d)}`, completo };
 }
 
 /** Secciones del menú a las que entra el usuario (sin el Dashboard). */
@@ -154,11 +178,12 @@ export default function UsersTable() {
                 </div>
             ) : (
                 <ul className="divide-y divide-border">
-                    {/* Encabezados (solo en pantallas medianas o más) */}
-                    <li className="hidden md:grid grid-cols-[minmax(0,2.2fr)_90px_minmax(0,2fr)_88px] items-center gap-4 px-5 py-2.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground" aria-hidden="true">
+                    {/* Encabezados (solo en pantallas grandes) */}
+                    <li className="hidden xl:grid grid-cols-[minmax(0,2.2fr)_90px_minmax(0,2fr)_150px_88px] items-center gap-4 px-5 py-2.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground" aria-hidden="true">
                         <span>Usuario</span>
                         <span>Vendedor</span>
                         <span>Acceso</span>
+                        <span>Último ingreso</span>
                         <span className="text-right">Acciones</span>
                     </li>
                     {visibles.map((user) => {
@@ -166,11 +191,12 @@ export default function UsersTable() {
                         const secciones = seccionesDe(user);
                         const esAdmin = user.username === "admin" || activos === CLAVES_PERMISOS.length;
                         const codigo = codigoVendedor(user.vendedor);
+                        const ingreso = textoIngreso(user.ultimoIngreso);
 
                         return (
                             <li
                                 key={user._id}
-                                className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-3 px-5 py-3.5 transition-colors hover:bg-muted md:grid-cols-[minmax(0,2.2fr)_90px_minmax(0,2fr)_88px]"
+                                className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-3 px-5 py-3.5 transition-colors hover:bg-muted xl:grid-cols-[minmax(0,2.2fr)_90px_minmax(0,2fr)_150px_88px]"
                             >
                                 {/* Usuario */}
                                 <div className="flex min-w-0 items-center gap-3">
@@ -195,7 +221,7 @@ export default function UsersTable() {
                                 </div>
 
                                 {/* Acciones (en celular quedan a la derecha del usuario) */}
-                                <div className="flex items-center justify-end gap-1 md:order-last">
+                                <div className="flex items-center justify-end gap-1 xl:order-last">
                                     <RequirePermission perm="modificarUsuarios">
                                         <button
                                             type="button"
@@ -221,8 +247,8 @@ export default function UsersTable() {
                                 </div>
 
                                 {/* Vendedor */}
-                                <div className="col-span-2 flex items-center gap-2 md:col-span-1">
-                                    <span className="text-xs text-muted-foreground md:hidden">Vendedor</span>
+                                <div className="col-span-2 flex items-center gap-2 xl:col-span-1">
+                                    <span className="text-xs text-muted-foreground xl:hidden">Vendedor</span>
                                     {codigo ? (
                                         <span className="rounded border border-border px-1.5 py-0.5 font-mono text-xs tabular-nums text-foreground">{codigo}</span>
                                     ) : (
@@ -231,7 +257,7 @@ export default function UsersTable() {
                                 </div>
 
                                 {/* Acceso: secciones del menú que ve + total de permisos */}
-                                <div className="col-span-2 min-w-0 md:col-span-1">
+                                <div className="col-span-2 min-w-0 xl:col-span-1">
                                     {secciones.length === 0 ? (
                                         <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
                                             <UserX className="h-3.5 w-3.5" aria-hidden="true" />
@@ -258,6 +284,18 @@ export default function UsersTable() {
                                                 {activos} de {CLAVES_PERMISOS.length} permisos
                                             </span>
                                         </div>
+                                    )}
+                                </div>
+
+                                {/* Último ingreso */}
+                                <div className="col-span-2 flex items-center gap-2 xl:col-span-1">
+                                    <span className="text-xs text-muted-foreground xl:hidden">Último ingreso</span>
+                                    {ingreso ? (
+                                        <time dateTime={user.ultimoIngreso ?? undefined} title={ingreso.completo} className="text-xs tabular-nums text-foreground">
+                                            {ingreso.corto}
+                                        </time>
+                                    ) : (
+                                        <span className="text-xs text-muted-foreground" title="No ha entrado desde que se empezó a registrar">Sin registro</span>
                                     )}
                                 </div>
                             </li>

@@ -22,6 +22,7 @@ const SECCIONES: { href: string; perm: string | string[] }[] = [
     { href: "/cuentas", perm: "configurarCuentas" },
     { href: "/productos", perm: PERMISOS_PRODUCTOS },
     { href: "/usuarios", perm: "crearUsuarios" },
+    { href: "/actividad", perm: "verActividad" },
     { href: "/horarios", perm: "horasIngreso" },
 ];
 

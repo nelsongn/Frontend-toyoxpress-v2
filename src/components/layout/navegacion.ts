@@ -9,6 +9,7 @@ import {
     ContactRound,
     ChartColumn,
     Tags,
+    History,
     type LucideIcon,
 } from "lucide-react";
 import { PERMISOS_PRODUCTOS } from "@/lib/permissions";
@@ -43,6 +44,8 @@ export const navigation: ItemNavegacion[] = [
     // Abre el modal para descargar la lista en Excel o PDF (datos de Valery)
     { name: "Lista de precios", href: "#lista-precios", icon: Tags, perm: "consultarPrecios", grupo: "Inventario", modal: "listaPrecios" },
     { name: "Usuarios", href: "/usuarios", icon: UserCog, perm: "crearUsuarios", grupo: "Administración" },
+    // Registro de lo que hace cada usuario; solo con el permiso "Ver actividad"
+    { name: "Actividad", href: "/actividad", icon: History, perm: "verActividad", grupo: "Administración" },
     // Antes "Configuración": solo tenía el horario de ingreso (el tema está en el Header)
     { name: "Horarios", href: "/horarios", icon: Clock, perm: "horasIngreso", grupo: "Administración" },
 ];
