@@ -16,6 +16,7 @@ import { exportarExcel, hojasDeRespuesta } from "./exportarExcel";
 import { HistorialAsistente } from "./HistorialAsistente";
 import { ResumenDelDia } from "./ResumenDelDia";
 import { MemoriaAsistente } from "./MemoriaAsistente";
+import { BotonDictado } from "./BotonDictado";
 
 /**
  * Asistente de Análisis (versión 1: solo consulta). Botón flotante abajo a la derecha que abre un
@@ -201,6 +202,8 @@ export function AsistenteFlotante() {
     const [ampliado, setAmpliado] = useState(false);
     const [mensajes, setMensajes] = useState<Mensaje[]>([]);
     const [texto, setTexto] = useState("");
+    // Aviso del dictado por voz (escuchando o un error); reemplaza la nota de abajo de la caja
+    const [avisoDictado, setAvisoDictado] = useState<string | null>(null);
     const [cargando, setCargando] = useState(false);
     const [estado, setEstado] = useState<{ disponible: boolean; historial: boolean; memoria: boolean; puedeEnsenar: boolean; hoy: string | null } | null>(null);
     // Respuesta que va llegando (texto y consultas) y el control para detenerla
@@ -568,6 +571,8 @@ export function AsistenteFlotante() {
                             placeholder="Escribe tu pregunta…"
                             className="min-w-0 flex-1 resize-none bg-transparent py-1 text-base leading-snug sm:text-sm outline-none placeholder:text-muted-foreground disabled:opacity-60"
                         />
+                        <BotonDictado texto={texto} alCambiar={setTexto} detener={cargando || desactivado}
+                            alAviso={setAvisoDictado} maximo={2000} />
                         {cargando ? (
                             <button type="button" aria-label="Detener respuesta" title="Detener" onClick={() => detenerRef.current?.abort()}
                                 className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-border bg-background text-foreground hover:bg-muted">
@@ -580,8 +585,8 @@ export function AsistenteFlotante() {
                             </button>
                         )}
                     </div>
-                    <p className="text-[11px] text-muted-foreground">
-                        Puede equivocarse: revisa las cifras importantes. Solo consulta datos, no cambia nada.
+                    <p className="text-[11px] text-muted-foreground" aria-live="polite">
+                        {avisoDictado ?? "Puede equivocarse: revisa las cifras importantes. Solo consulta datos, no cambia nada."}
                     </p>
                 </form>
                 </>)}
