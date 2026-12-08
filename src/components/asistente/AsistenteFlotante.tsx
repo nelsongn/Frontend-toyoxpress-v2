@@ -180,10 +180,11 @@ export function AsistenteFlotante() {
             <aside
                 aria-label="Asistente"
                 className={cn(
-                    "fixed z-[60] flex flex-col border-border bg-background shadow-2xl print:hidden",
+                    "fixed z-[60] flex flex-col overflow-hidden border-border bg-background shadow-2xl print:hidden",
                     ampliado
                         ? "inset-0 md:inset-x-[8%] md:inset-y-6 md:rounded-xl md:border"
-                        : "inset-y-0 right-0 w-full border-l sm:w-[440px]",
+                        // Ventana flotante abajo a la derecha (donde está el botón); en el teléfono, pantalla completa
+                        : "inset-0 sm:inset-auto sm:bottom-5 sm:right-5 sm:h-[min(620px,calc(100dvh-2.5rem))] sm:w-[420px] sm:rounded-2xl sm:border md:bottom-7 md:right-7 md:h-[min(620px,calc(100dvh-3.5rem))] sm:origin-bottom-right sm:animate-in sm:fade-in sm:zoom-in-95 sm:duration-150",
                 )}
             >
                 <div className="flex items-center gap-1 border-b border-border py-2 pl-4 pr-2">
