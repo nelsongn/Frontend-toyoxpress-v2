@@ -14,6 +14,7 @@ import { FacturaModal, FichaRepuestoModal } from "@/components/analisis/FacturaY
 import { TextoMarkdown, type TipoEnlace } from "./TextoMarkdown";
 import { exportarExcel, hojasDeRespuesta } from "./exportarExcel";
 import { HistorialAsistente } from "./HistorialAsistente";
+import { ResumenDelDia } from "./ResumenDelDia";
 
 /**
  * Asistente de Análisis (versión 1: solo consulta). Botón flotante abajo a la derecha que abre un
@@ -424,7 +425,7 @@ export function AsistenteFlotante() {
                 className={cn(
                     // pointer-events-auto: con un diálogo abierto, Radix desactiva los clics en el resto de la página
                     // Con una factura o ficha abierta desde un enlace, queda debajo de esa ventana (z-50)
-                    "pointer-events-auto fixed flex flex-col overflow-hidden border-border bg-background shadow-2xl print:hidden",
+                    "pointer-events-auto fixed flex flex-col overflow-hidden border-border bg-background text-foreground shadow-2xl print:hidden",
                     enlace ? "z-40" : "z-[60]",
                     ampliado
                         ? "inset-0 md:inset-x-[8%] md:inset-y-6 md:rounded-xl md:border"
@@ -489,8 +490,9 @@ export function AsistenteFlotante() {
 
                     {mensajes.length === 0 && !desactivado && (
                         <div className="flex flex-col gap-3">
+                            <ResumenDelDia onPreguntar={enviar} />
                             <p className="text-sm text-muted-foreground">
-                                Pregunta en tus palabras sobre ventas, inventario, cobranza, caja o compras. Consulta los mismos datos de Análisis.
+                                O pregunta en tus palabras sobre ventas, inventario, cobranza, caja o compras. Consulta los mismos datos de Análisis.
                             </p>
                             <div className="flex flex-col gap-2">
                                 {sugerencias.map((s) => (
