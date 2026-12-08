@@ -16,7 +16,7 @@ import { useAuthStore } from "@/lib/store/useAuthStore";
 import { tienePermiso } from "@/lib/permissions";
 import {
     type Movimiento, type AtajoFecha, ETIQUETA_ATAJO, esAprobado, esEgreso, fechaDe, formatoMonto,
-    identificadorDe, montoConSigno, rangoAtajo,
+    identificadorDe, montoConSigno, rangoAtajo, textoNotas,
 } from "./reglas";
 import { useContextoAsistente } from "@/lib/store/useContextoAsistente";
 
@@ -236,7 +236,7 @@ export default function MovesTable() {
         setMenuAbierto(null);
         const r = await Swal.fire({
             title: "¿Eliminar movimiento?",
-            text: `Se eliminará ${identificadorDe(m)} (${m.concepto || "sin concepto"}).`,
+            text: `Se eliminará ${identificadorDe(m)} (${m.concepto || "sin concepto"}).${m.notasEntrega?.length ? " Sus notas de entrega quedarán libres para usarse en otro egreso." : ""}`,
             icon: "warning",
             showCancelButton: true,
             confirmButtonColor: "#dc3545",
@@ -347,7 +347,7 @@ export default function MovesTable() {
                             type="search"
                             value={buscarTexto}
                             onChange={(e) => setBuscarTexto(e.target.value)}
-                            placeholder="Buscar concepto, identificador o nro de aprobación"
+                            placeholder="Buscar concepto, identificador, nro de aprobación o NE"
                             aria-label="Buscar movimientos"
                             className="h-9 pl-9"
                         />
@@ -572,6 +572,7 @@ export default function MovesTable() {
                                                 <p className="text-xs text-muted-foreground">
                                                     {fechaDe(m)} · {m.vale ? `aprobación ${m.vale}` : m.cuenta === "CajaChica" ? "caja chica" : "sin nro de aprobación"}
                                                 </p>
+                                                {textoNotas(m) && <p className="truncate text-xs font-medium text-sky-700 dark:text-sky-400" title={textoNotas(m)}>{textoNotas(m)}</p>}
                                             </td>
                                             <td className="px-4 py-2.5"><EstadoPill aprobado={esAprobado(m)} /></td>
                                             <td className="whitespace-nowrap px-4 py-2.5 text-right"><Monto m={m} /></td>
@@ -596,6 +597,7 @@ export default function MovesTable() {
                                         <EstadoPill aprobado={esAprobado(m)} />
                                     </div>
                                     <p className="mt-1 truncate text-sm font-medium">{(m.concepto || "").toUpperCase()}</p>
+                                    {textoNotas(m) && <p className="truncate text-xs font-medium text-sky-700 dark:text-sky-400">{textoNotas(m)}</p>}
                                     <div className="mt-0.5 flex items-baseline justify-between gap-2">
                                         <span className="truncate text-xs text-muted-foreground">{m.cuenta} · {fechaDe(m)} · {m.usuario || m.name}</span>
                                         <Monto m={m} className="text-sm" />

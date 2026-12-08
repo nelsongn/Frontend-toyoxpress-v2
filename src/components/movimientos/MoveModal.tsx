@@ -21,6 +21,18 @@ import {
     SelectTrigger,
     SelectValue,
 } from "@/components/ui/select";
+import { Bike, Lock, Plus, X } from "lucide-react";
+import { tienePermiso } from "@/lib/permissions";
+import { textoNota } from "./reglas";
+
+/** Palabras del concepto que suelen ser un delivery: si aparecen y no se marcó la casilla, se avisa. */
+const PALABRA_DELIVERY = /\b(servicios?|motorizad[oa]s?|delivery|deliveri)\b/i;
+
+/** "NE 09738", "ne09738", "09738" y "9738" son la nota 9738; 0 si el texto no es un número de nota. */
+const normalizarNota = (texto: string): number => {
+    const m = /^\s*(?:N\.?\s*E\.?)?\s*#?\s*0*(\d{1,9})\s*$/i.exec(texto);
+    return m ? Number(m[1]) : 0;
+};
 
 const getVenezuelaDate = (d: Date = new Date()): string => {
     const formatter = new Intl.DateTimeFormat('es-VE', {
@@ -47,6 +59,16 @@ export default function MoveModal({ isOpen, onClose, onSuccess, move }: MoveModa
     const user = useAuthStore((state: any) => state.name);
     const id_usuario = useAuthStore((state: any) => state.id);
     const canModifyDate = useAuthStore((state: any) => state.permissions?.modificarFechas);
+    const canModifyNotas = useAuthStore((state) => state.name === "admin" || tienePermiso(state.permissions, "modificarNotasDelivery"));
+
+    // Delivery: notas de entrega (NE). Las ya guardadas quedan fijas para quien no tenga el permiso.
+    const [esDelivery, setEsDelivery] = useState(false);
+    const [notas, setNotas] = useState<number[]>([]);
+    const [notasGuardadas, setNotasGuardadas] = useState<number[]>([]);
+    const [notaTexto, setNotaTexto] = useState("");
+    const [notaError, setNotaError] = useState("");
+    const [verificandoNota, setVerificandoNota] = useState(false);
+    const notasBloqueadas = notasGuardadas.length > 0 && !canModifyNotas;
 
     const [loading, setLoading] = useState(false);
     const [cuentasDB, setCuentasDB] = useState<any[]>([]);
@@ -116,6 +138,10 @@ export default function MoveModal({ isOpen, onClose, onSuccess, move }: MoveModa
                     concepto: move.concepto || "",
                     fecha: formattedDate
                 });
+                const guardadas: number[] = Array.isArray(move.notasEntrega) ? move.notasEntrega.map(Number) : [];
+                setEsDelivery(!!move.esDelivery || guardadas.length > 0);
+                setNotas(guardadas);
+                setNotasGuardadas(guardadas);
             } else {
                 setFormData({
                     movimiento: "ingreso",
@@ -130,9 +156,35 @@ export default function MoveModal({ isOpen, onClose, onSuccess, move }: MoveModa
                     concepto: "",
                     fecha: getVenezuelaDate()
                 });
+                setEsDelivery(false);
+                setNotas([]);
+                setNotasGuardadas([]);
             }
+            setNotaTexto("");
+            setNotaError("");
         }
     }, [isOpen, move]);
+
+    const agregarNota = async () => {
+        setNotaError("");
+        const n = normalizarNota(notaTexto);
+        if (!n) { setNotaError("Escribe un número de nota de entrega válido."); return; }
+        if (notas.includes(n)) { setNotaError(`La ${textoNota(n)} ya está en la lista.`); return; }
+        setVerificandoNota(true);
+        try {
+            const q = new URLSearchParams({ notas: String(n) });
+            if (move?._id) q.set("excluir", String(move._id));
+            const r = await api.get(`/movimientos/notas-entrega?${q}`);
+            if (r.data?.usadas?.length) { setNotaError(r.data.message); return; }
+        } catch {
+            // Si no se pudo revisar ahora, igual se revisa al guardar
+        } finally {
+            setVerificandoNota(false);
+        }
+        setNotas((prev) => [...prev, n].sort((a, b) => a - b));
+        setNotaTexto("");
+    };
+
 
     // Calculate Bolivares when Value in Dollars or Exchange Rate changes
     useEffect(() => {
@@ -202,6 +254,51 @@ export default function MoveModal({ isOpen, onClose, onSuccess, move }: MoveModa
             return;
         }
 
+        const palabra = formData.movimiento === "egreso" && !esDelivery ? PALABRA_DELIVERY.exec(formData.concepto)?.[1] : undefined;
+        if (palabra) {
+            const r = await Swal.fire({
+                title: '¿Es un delivery?',
+                text: `El concepto dice "${palabra.toLowerCase()}". Si es el pago de un delivery, marca "Es delivery" y escribe las notas de entrega.`,
+                icon: 'warning',
+                showCancelButton: true,
+                confirmButtonColor: '#0b5ed7',
+                cancelButtonColor: '#6c757d',
+                confirmButtonText: 'Sí, marcar delivery',
+                cancelButtonText: 'No es delivery',
+                target: document.getElementById('move-modal-content')
+            });
+            if (r.isConfirmed) setEsDelivery(true);
+            // Solo sigue guardando si respondió "No es delivery" (cerrar el aviso no guarda)
+            if (r.dismiss !== Swal.DismissReason.cancel) {
+                setLoading(false);
+                return;
+            }
+        }
+
+        const deliveryActivo = formData.movimiento === "egreso" && esDelivery;
+        if (deliveryActivo && notas.length === 0) {
+            Swal.fire({
+                title: 'Faltan las notas de entrega',
+                text: 'Al marcar "Es delivery" debes escribir al menos una nota de entrega.',
+                icon: 'warning',
+                confirmButtonColor: '#c43224',
+                target: document.getElementById('move-modal-content')
+            });
+            setLoading(false);
+            return;
+        }
+        if (notasBloqueadas && !deliveryActivo) {
+            Swal.fire({
+                title: 'Notas de entrega guardadas',
+                text: 'Este egreso ya tiene notas de entrega. Solo quien tenga el permiso "Modificar notas de delivery" puede quitarlas.',
+                icon: 'warning',
+                confirmButtonColor: '#c43224',
+                target: document.getElementById('move-modal-content')
+            });
+            setLoading(false);
+            return;
+        }
+
         try {
             const numTotal = parseFloat(formData.total);
             const numEfectivo = parseFloat(formData.efectivo) || 0;
@@ -224,7 +321,9 @@ export default function MoveModal({ isOpen, onClose, onSuccess, move }: MoveModa
                 zelle: numZelle,
                 efectivo: numEfectivo,
                 otro: numOtro,
-                fechaString: formData.fecha
+                fechaString: formData.fecha,
+                esDelivery: deliveryActivo,
+                notasEntrega: deliveryActivo ? notas : []
             };
 
             if (move && move._id) {
@@ -272,12 +371,21 @@ export default function MoveModal({ isOpen, onClose, onSuccess, move }: MoveModa
                 concepto: "",
                 fecha: getVenezuelaDate()
             })
+            setEsDelivery(false);
+            setNotas([]);
+            setNotasGuardadas([]);
 
             onSuccess();
         } catch (error: any) {
             console.error("Error saving movement", error);
             const msg = error.response?.data?.message || "Error guardando el movimiento.";
-            alert(msg);
+            Swal.fire({
+                title: 'No se pudo guardar',
+                text: msg,
+                icon: 'error',
+                confirmButtonColor: '#c43224',
+                target: document.getElementById('move-modal-content')
+            });
         } finally {
             setLoading(false);
         }
@@ -328,6 +436,76 @@ export default function MoveModal({ isOpen, onClose, onSuccess, move }: MoveModa
                                     </SelectContent>
                                 </Select>
                             </div>
+
+                            {formData.movimiento === "egreso" && (
+                                <div className="rounded-md border border-input px-4 py-3">
+                                    <label className={`flex items-center gap-2.5 text-sm font-medium text-foreground ${notasBloqueadas ? "cursor-not-allowed" : "cursor-pointer"}`}>
+                                        <input
+                                            type="checkbox"
+                                            checked={esDelivery}
+                                            disabled={notasBloqueadas}
+                                            onChange={(e) => { setEsDelivery(e.target.checked); setNotaError(""); }}
+                                            className="h-4 w-4 accent-[#0b5ed7]"
+                                        />
+                                        <Bike className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
+                                        Es delivery
+                                    </label>
+
+                                    {esDelivery && (
+                                        <div className="mt-3 space-y-2">
+                                            <Label className="text-muted-foreground font-normal text-xs">
+                                                Notas de entrega (NE) <span className="text-[#c43224]">*</span>
+                                            </Label>
+                                            {!notasBloqueadas && (
+                                                <div className="flex gap-2">
+                                                    <Input
+                                                        value={notaTexto}
+                                                        inputMode="numeric"
+                                                        placeholder="09738"
+                                                        onChange={(e) => { setNotaTexto(e.target.value); setNotaError(""); }}
+                                                        onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); agregarNota(); } }}
+                                                        className="h-10 flex-1"
+                                                        aria-label="Número de nota de entrega"
+                                                    />
+                                                    <Button type="button" variant="outline" onClick={agregarNota} disabled={verificandoNota || !notaTexto.trim()} className="h-10">
+                                                        <Plus className="mr-1 h-4 w-4" aria-hidden="true" />
+                                                        {verificandoNota ? "Revisando..." : "Agregar"}
+                                                    </Button>
+                                                </div>
+                                            )}
+                                            <div className="flex flex-wrap gap-1.5">
+                                                {notas.length === 0 ? (
+                                                    <span className="text-xs text-muted-foreground">Sin notas todavía</span>
+                                                ) : notas.map((n) => (
+                                                    <span
+                                                        key={n}
+                                                        className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium ${notasBloqueadas ? "bg-muted text-muted-foreground" : "bg-sky-100 text-sky-800 dark:bg-sky-950 dark:text-sky-300"}`}
+                                                    >
+                                                        {notasBloqueadas && <Lock className="h-3 w-3" aria-hidden="true" />}
+                                                        {textoNota(n)}
+                                                        {!notasBloqueadas && (
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => setNotas((prev) => prev.filter((x) => x !== n))}
+                                                                className="rounded-full hover:text-sky-950 dark:hover:text-white"
+                                                                aria-label={`Quitar ${textoNota(n)}`}
+                                                            >
+                                                                <X className="h-3.5 w-3.5" />
+                                                            </button>
+                                                        )}
+                                                    </span>
+                                                ))}
+                                            </div>
+                                            {notaError && <p className="text-xs text-[#c43224]">{notaError}</p>}
+                                            <p className="text-xs text-muted-foreground">
+                                                {notasBloqueadas
+                                                    ? 'Estas notas ya se guardaron. Solo quien tenga el permiso "Modificar notas de delivery" puede cambiarlas.'
+                                                    : "Escribe el número y pulsa Enter. Puedes agregar varias si el motorizado lleva paquetes de distintos clientes. Una nota usada no se puede volver a usar."}
+                                            </p>
+                                        </div>
+                                    )}
+                                </div>
+                            )}
                         </div>
 
                         {/* Forma de Pago/Cobro Section */}
@@ -471,6 +649,11 @@ export default function MoveModal({ isOpen, onClose, onSuccess, move }: MoveModa
                                     onChange={(e) => setFormData({ ...formData, concepto: e.target.value })}
                                     className="flex min-h-[80px] w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring resize-none"
                                 />
+                                {formData.movimiento === "egreso" && !esDelivery && PALABRA_DELIVERY.test(formData.concepto) && (
+                                    <p className="text-xs text-amber-700 dark:text-amber-400">
+                                        Parece un delivery. Si lo es, marca &quot;Es delivery&quot; arriba y escribe las notas de entrega.
+                                    </p>
+                                )}
                             </div>
 
                             <div className="space-y-1 w-32">
