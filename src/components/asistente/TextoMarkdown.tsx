@@ -32,7 +32,8 @@ function enLinea(texto: string, onEnlace?: AlEnlace, clave = ""): ReactNode[] {
             partes.push(valido && onEnlace
                 ? <button key={k} type="button" onClick={() => onEnlace(tipo, valor)}
                     title={tipo === "cliente" ? "Abrir estado de cuenta" : tipo === "factura" ? "Abrir factura" : "Abrir ficha del repuesto"}
-                    className="inline rounded-sm text-left font-medium text-primary underline decoration-primary/40 underline-offset-2 hover:decoration-primary focus-visible:outline-2 focus-visible:outline-primary">
+                    // Códigos y números de factura no se parten (los nombres de cliente sí, son largos)
+                    className={cn(tipo !== "cliente" && "whitespace-nowrap", "inline rounded-sm text-left font-medium text-primary underline decoration-primary/40 underline-offset-2 hover:decoration-primary focus-visible:outline-2 focus-visible:outline-primary")}>
                     {etiqueta}
                 </button>
                 : etiqueta);
