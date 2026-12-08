@@ -117,6 +117,8 @@ export function AsistenteFlotante() {
     const [vista, setVista] = useState<"chat" | "historial">("chat");
     const finRef = useRef<HTMLDivElement>(null);
     const entradaRef = useRef<HTMLTextAreaElement>(null);
+    const ventanaRef = useRef<HTMLElement>(null);
+    const botonRef = useRef<HTMLButtonElement>(null);
     const pagina = paginaActual(pathname);
     const usuario = useAuthStore((s) => s.name);
     const entradas = useContexto((s) => s.entradas);
@@ -159,20 +161,47 @@ export function AsistenteFlotante() {
     }, [abierto, estado]);
 
     useEffect(() => {
-        if (abierto && vista === "chat") entradaRef.current?.focus();
-    }, [abierto, vista]);
-
-    useEffect(() => {
         finRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
     }, [mensajes, cargando]);
 
-    // Esc cierra el panel
+    // Esc cierra el panel. Si se pulsa dentro del asistente no llega a la factura o ficha abierta detrás.
     useEffect(() => {
         if (!abierto) return;
-        const alPresionar = (e: globalThis.KeyboardEvent) => { if (e.key === "Escape") setAbierto(false); };
-        window.addEventListener("keydown", alPresionar);
-        return () => window.removeEventListener("keydown", alPresionar);
+        const alPresionar = (e: globalThis.KeyboardEvent) => {
+            if (e.key !== "Escape") return;
+            if (e.target instanceof Node && ventanaRef.current?.contains(e.target)) e.stopPropagation();
+            setAbierto(false);
+            setAmpliado(false);
+        };
+        window.addEventListener("keydown", alPresionar, true);
+        return () => window.removeEventListener("keydown", alPresionar, true);
     }, [abierto]);
+
+    // Con una factura, ficha u otro diálogo abierto (Radix, modal), el diálogo atrapa el foco y se cierra
+    // con cualquier clic fuera. Para poder preguntar por "esta factura", lo que pasa dentro del asistente
+    // no le llega al documento, donde el diálogo escucha: clics, foco y rueda del ratón.
+    useEffect(() => {
+        // Abierto: la ventana; cerrado: el botón flotante (también tiene que poder usarse sobre un diálogo)
+        const ventana: HTMLElement | null = abierto ? ventanaRef.current : botonRef.current;
+        if (!ventana) return;
+        const cortar = (e: Event) => e.stopPropagation();
+        const tipos = ["pointerdown", "mousedown", "touchstart", "focusin", "wheel", "touchmove"] as const;
+        tipos.forEach((t) => ventana.addEventListener(t, cortar));
+        // El foco que sale del diálogo hacia el asistente se corta antes de que el diálogo lo devuelva
+        const alSalirFoco = (e: FocusEvent) => {
+            if (e.relatedTarget instanceof Node && ventana.contains(e.relatedTarget)) e.stopPropagation();
+        };
+        document.addEventListener("focusout", alSalirFoco, true);
+        return () => {
+            tipos.forEach((t) => ventana.removeEventListener(t, cortar));
+            document.removeEventListener("focusout", alSalirFoco, true);
+        };
+    }, [abierto]);
+
+    // Va después del efecto anterior: si hay un diálogo abierto, el foco solo se queda en la caja con ese corte puesto
+    useEffect(() => {
+        if (abierto && vista === "chat") entradaRef.current?.focus();
+    }, [abierto, vista]);
 
     const enviar = async (pregunta: string) => {
         const limpia = pregunta.trim();
@@ -239,10 +268,11 @@ export function AsistenteFlotante() {
     if (!abierto) {
         return (
             <button
+                ref={botonRef}
                 type="button"
                 onClick={() => setAbierto(true)}
                 aria-label="Abrir asistente"
-                className="fixed bottom-5 right-5 z-40 flex h-12 items-center gap-2 rounded-full bg-primary pl-3.5 pr-4 text-sm font-semibold text-primary-foreground shadow-lg shadow-primary/30 transition hover:brightness-110 md:bottom-7 md:right-7 md:h-14 md:pl-4 md:pr-5 md:text-[15px] print:hidden"
+                className="pointer-events-auto fixed bottom-5 right-5 z-40 flex h-12 xl:z-[60] items-center gap-2 rounded-full bg-primary pl-3.5 pr-4 text-sm font-semibold text-primary-foreground shadow-lg shadow-primary/30 transition hover:brightness-110 md:bottom-7 md:right-7 md:h-14 md:pl-4 md:pr-5 md:text-[15px] print:hidden"
             >
                 <Sparkles className="h-5 w-5" aria-hidden="true" />
                 Preguntar
@@ -256,9 +286,11 @@ export function AsistenteFlotante() {
         <>
             {ampliado && <div className="fixed inset-0 z-[55] bg-black/30" onClick={() => setAmpliado(false)} aria-hidden="true" />}
             <aside
+                ref={ventanaRef}
                 aria-label="Asistente"
                 className={cn(
-                    "fixed z-[60] flex flex-col overflow-hidden border-border bg-background shadow-2xl print:hidden",
+                    // pointer-events-auto: con un diálogo abierto, Radix desactiva los clics en el resto de la página
+                    "pointer-events-auto fixed z-[60] flex flex-col overflow-hidden border-border bg-background shadow-2xl print:hidden",
                     ampliado
                         ? "inset-0 md:inset-x-[8%] md:inset-y-6 md:rounded-xl md:border"
                         // Ventana flotante abajo a la derecha (donde está el botón); en el teléfono, pantalla completa
