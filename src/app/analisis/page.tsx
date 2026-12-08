@@ -13,6 +13,7 @@ import { VistaCaja } from "@/components/analisis/VistaCaja";
 import { VistaPlanificador } from "@/components/analisis/VistaPlanificador";
 import { VistaLiquidacion } from "@/components/analisis/VistaLiquidacion";
 import { fecha } from "@/components/analisis/formato";
+import { useContextoAsistente } from "@/lib/store/useContextoAsistente";
 
 const VISTAS = [
     { id: "ventas", nombre: "Ventas" },
@@ -40,6 +41,7 @@ function Analisis() {
     const parametro = useSearchParams().get("vista");
     const vista: IdVista = VISTAS.some((x) => x.id === parametro) ? (parametro as IdVista) : "ventas";
     const [ultimaFactura, setUltimaFactura] = useState<string | null>(null);
+    useContextoAsistente("analisis-vista", VISTAS.find((x) => x.id === vista)?.nombre, 1, `pestaña ${VISTAS.find((x) => x.id === vista)?.nombre}`);
 
     useEffect(() => {
         api.get("/analitica/estado").then((r) => setUltimaFactura(r.data?.ultima_factura ?? null)).catch(() => {});

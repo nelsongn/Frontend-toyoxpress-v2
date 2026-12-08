@@ -7,6 +7,7 @@ import { RefBadge } from "@/components/productos/RefBadge";
 import { BarrasMes } from "./BarrasMes";
 import { BarraCelda, EstadoCarga, FilaKpis, Kpi, Panel, Tabla, td, tdCodigo, tdNum, th, thNum, useAnalitica } from "./Bloques";
 import { decimal, fecha, num, pct, usd } from "./formato";
+import { useContextoAsistente } from "@/lib/store/useContextoAsistente";
 
 interface Bloque { productos: number; venta: number; valorStock: number }
 interface UltimaCompra {
@@ -67,6 +68,8 @@ export function VistaInventario() {
     const { datos, error, cargando } = useAnalitica<Datos>(`inventario?colchon=${colchon}`);
     // Grupo ABC abierto: muestra la lista de sus repuestos
     const [grupo, setGrupo] = useState<GrupoAbc | null>(null);
+    useContextoAsistente("inventario-grupo", grupo ? (grupo === "sinVenta" ? "Repuestos sin ventas" : `Grupo ${grupo} (ABC)`) : null, 2,
+        grupo ? `lista abierta del análisis ABC: ${grupo}` : undefined);
     if (!datos || cargando || error) return <EstadoCarga cargando={cargando} error={error} />;
 
     const { resumen: r, abc, dormido, compraSugerida: cs } = datos;

@@ -7,6 +7,7 @@ import { BarraCelda, EstadoCarga, FilaKpis, FranjaDetalle, Kpi, Panel, Tabla, td
 import { diasDelMes, fecha, mesLargo, num, pct, usd } from "./formato";
 import { BuscarCliente, EstadoCuenta } from "./EstadoCuentaCliente";
 import { PorCobrarVendedor } from "./PorCobrarVendedor";
+import { useContextoAsistente } from "@/lib/store/useContextoAsistente";
 
 interface Cobros {
     mensual: { mes: string; cobrado: number; pagos: number }[];
@@ -30,6 +31,7 @@ export function VistaCobranza() {
     const { datos, error, cargando } = useAnalitica<Datos>("cobranza");
     const rangoMes = mes && datos ? diasDelMes(mes, datos.periodo.desde, datos.periodo.hasta) : null;
     const detalleMes = useAnalitica<Datos>(rangoMes ? `cobranza?desde=${rangoMes.desde}&hasta=${rangoMes.hasta}` : null);
+    useContextoAsistente("cobranza-mes", mes ? `Mes ${mes}` : null, 2, mes ? `mes elegido en el gráfico: ${mes}` : undefined);
 
     if (!datos || cargando || error) return <EstadoCarga cargando={cargando} error={error} />;
 

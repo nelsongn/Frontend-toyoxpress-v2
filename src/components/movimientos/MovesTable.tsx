@@ -18,6 +18,7 @@ import {
     type Movimiento, type AtajoFecha, ETIQUETA_ATAJO, esAprobado, esEgreso, fechaDe, formatoMonto,
     identificadorDe, montoConSigno, rangoAtajo,
 } from "./reglas";
+import { useContextoAsistente } from "@/lib/store/useContextoAsistente";
 
 interface Cuenta { _id?: string; value: string; label: string }
 interface Resumen {
@@ -110,6 +111,9 @@ export default function MovesTable() {
 
     // Modales
     const [detalle, setDetalle] = useState<{ move: Movimiento; aprobar: boolean } | null>(null);
+    const mov = detalle?.move;
+    useContextoAsistente("movimiento", mov ? `Movimiento ${mov.identificador ?? mov.id ?? ""}`.trim() : null, 3,
+        mov ? `movimiento de caja abierto: id ${mov.id ?? "?"}, ${mov.movimiento ?? ""} de ${mov.monto} en ${mov.cuenta ?? "?"}, concepto "${mov.concepto ?? ""}", fecha ${mov.fecha ?? mov.fechaString ?? "?"}` : undefined);
     const [moveToEdit, setMoveToEdit] = useState<Movimiento | null>(null);
     const [menuAbierto, setMenuAbierto] = useState<string | null>(null);
 

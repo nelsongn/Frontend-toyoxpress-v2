@@ -5,6 +5,7 @@ import { Download, Loader2 } from "lucide-react";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { useContextoAsistente } from "@/lib/store/useContextoAsistente";
 
 /**
  * Movimiento de inventario de un producto, documento por documento, con los períodos de Valery
@@ -76,6 +77,8 @@ export function MovimientosProductoModal({ codigo, nombre, onClose }: { codigo: 
     const [periodo, setPeriodo] = useState<Periodo>("anio");
     const [rango, setRango] = useState(() => ({ desde: `${hoyCaracas().slice(0, 4)}-01-01`, hasta: hoyCaracas() }));
     const [estado, setEstado] = useState<{ clave: string; datos: Datos | null; error: string | null } | null>(null);
+    useContextoAsistente("movimientos-repuesto", codigo ? `Movimientos de ${codigo}` : null, 5,
+        codigo ? `movimientos (kardex) abiertos del repuesto ${codigo}${nombre ? ` (${nombre})` : ""}, del ${rango.desde} al ${rango.hasta}` : undefined);
 
     const { desde, hasta } = periodo === "rango" ? rango : rangoDePeriodo(periodo);
     const rangoValido = periodo !== "rango" || (!!rango.desde && !!rango.hasta && rango.desde <= rango.hasta);

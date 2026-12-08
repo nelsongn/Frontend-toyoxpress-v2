@@ -7,6 +7,7 @@ import { EstadoCarga, FilaKpis, Kpi, Panel, Tabla, td, tdCodigo, tdNum, th, thNu
 import { decimal, fecha, num, pct, usd } from "./formato";
 import { ImagenLiquidacion } from "./ImagenLiquidacion";
 import { ListadoLiquidacionPdf } from "./ListadoLiquidacionPdf";
+import { useContextoAsistente } from "@/lib/store/useContextoAsistente";
 
 /**
  * Lista de liquidación del dinero parado. Javier: liquidarlo en lote; si no se puede, un descuento
@@ -45,6 +46,9 @@ export function VistaLiquidacion() {
     const [pisoCosto, setPisoCosto] = useState(true);
     const [tipo, setTipo] = useState<"todos" | "sin_ventas" | "sobre_stock">("todos");
     const [buscar, setBuscar] = useState("");
+    useContextoAsistente("liquidacion-filtro", tipo !== "todos" || buscar.trim()
+        ? [tipo === "sin_ventas" ? "Sin ventas" : tipo === "sobre_stock" ? "Sobre stock" : null, buscar.trim() ? `Busca "${buscar.trim()}"` : null].filter(Boolean).join(" · ")
+        : null, 2, `filtros de la lista: tipo ${tipo}${buscar.trim() ? `, búsqueda "${buscar.trim()}"` : ""}; descuentos ${descPieza}% por pieza y ${descLote}% por lote`);
     // Repuestos que se sacan del lote (por defecto van todos)
     const [fuera, setFuera] = useState<Set<number>>(new Set());
     // Imagen para redes: si se muestra y con qué precio
