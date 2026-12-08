@@ -16,7 +16,16 @@ export interface Movimiento {
     fecha?: string;
     creado?: string;
     fechaString?: string;
+    esDelivery?: boolean;
+    notasEntrega?: number[];
 }
+
+/** "NE 09738" */
+export const textoNota = (n: number) => `NE ${String(n).padStart(5, "0")}`;
+
+/** "Delivery · NE 09741, 09742" o "" si no es delivery. */
+export const textoNotas = (m: Movimiento) =>
+    m.notasEntrega?.length ? `Delivery · NE ${m.notasEntrega.map((n) => String(n).padStart(5, "0")).join(", ")}` : "";
 
 /** Egreso: por el campo movimiento o, en los registros antiguos (V1), por el identificador "E-…". */
 export const esEgreso = (m: Movimiento) =>

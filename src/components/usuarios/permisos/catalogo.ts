@@ -71,6 +71,7 @@ export const MODULOS_PERMISOS: ModuloPermisos[] = [
             { key: "editarMovimientos", label: "Editar movimientos" },
             { key: "eliminarMovimientos", label: "Eliminar movimientos" },
             { key: "modificarFechas", label: "Modificar fechas históricas" },
+            { key: "modificarNotasDelivery", label: "Modificar notas de delivery", ayuda: "Cambiar o quitar las notas de entrega ya guardadas en un egreso" },
             { key: "verCajaChica", label: "Ver saldo de caja chica" },
             { key: "verSaldoTotal", label: "Ver saldo total" },
         ],

@@ -139,6 +139,19 @@ export default function ViewMoveModal({ move, onClose, onSuccess, enfocarAprobac
                                     {move.concepto}
                                 </p>
                             </div>
+
+                            {move.notasEntrega?.length > 0 && (
+                                <div className="space-y-1">
+                                    <span className="text-sm font-semibold text-foreground">Delivery · notas de entrega</span>
+                                    <div className="flex flex-wrap gap-1.5">
+                                        {move.notasEntrega.map((n: number) => (
+                                            <span key={n} className="rounded-full bg-sky-100 px-2.5 py-0.5 text-xs font-medium text-sky-800 dark:bg-sky-950 dark:text-sky-300">
+                                                NE {String(n).padStart(5, "0")}
+                                            </span>
+                                        ))}
+                                    </div>
+                                </div>
+                            )}
                         </div>
 
                         {/* Datos de facturacion */}
