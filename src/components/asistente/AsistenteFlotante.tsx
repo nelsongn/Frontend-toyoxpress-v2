@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { usePathname } from "next/navigation";
-import { Eye, FileSpreadsheet, History, Loader2, Maximize2, Minimize2, Plus, Send, Sparkles, Square, X } from "lucide-react";
+import { BookMarked, Eye, FileSpreadsheet, History, Loader2, Maximize2, Minimize2, Plus, Send, Sparkles, Square, X } from "lucide-react";
 import axios from "axios";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
@@ -15,6 +15,7 @@ import { TextoMarkdown, type TipoEnlace } from "./TextoMarkdown";
 import { exportarExcel, hojasDeRespuesta } from "./exportarExcel";
 import { HistorialAsistente } from "./HistorialAsistente";
 import { ResumenDelDia } from "./ResumenDelDia";
+import { MemoriaAsistente } from "./MemoriaAsistente";
 
 /**
  * Asistente de Análisis (versión 1: solo consulta). Botón flotante abajo a la derecha que abre un
@@ -201,7 +202,7 @@ export function AsistenteFlotante() {
     const [mensajes, setMensajes] = useState<Mensaje[]>([]);
     const [texto, setTexto] = useState("");
     const [cargando, setCargando] = useState(false);
-    const [estado, setEstado] = useState<{ disponible: boolean; historial: boolean; hoy: string | null } | null>(null);
+    const [estado, setEstado] = useState<{ disponible: boolean; historial: boolean; memoria: boolean; puedeEnsenar: boolean; hoy: string | null } | null>(null);
     // Respuesta que va llegando (texto y consultas) y el control para detenerla
     const [enVivo, setEnVivo] = useState<EnVivo | null>(null);
     const detenerRef = useRef<AbortController | null>(null);
@@ -209,7 +210,7 @@ export function AsistenteFlotante() {
     const [enlace, setEnlace] = useState<{ tipo: TipoEnlace; valor: string } | null>(null);
     // Conversación guardada en el historial del servidor (null = nueva o sin historial)
     const [conversacionId, setConversacionId] = useState<number | null>(null);
-    const [vista, setVista] = useState<"chat" | "historial">("chat");
+    const [vista, setVista] = useState<"chat" | "historial" | "memoria">("chat");
     const finRef = useRef<HTMLDivElement>(null);
     const entradaRef = useRef<HTMLTextAreaElement>(null);
     const ventanaRef = useRef<HTMLElement>(null);
@@ -251,8 +252,8 @@ export function AsistenteFlotante() {
     useEffect(() => {
         if (!abierto || estado) return;
         api.get("/asistente/estado")
-            .then((r) => setEstado({ disponible: !!r.data?.disponible, historial: !!r.data?.historial, hoy: r.data?.hoy ?? null }))
-            .catch(() => setEstado({ disponible: false, historial: false, hoy: null }));
+            .then((r) => setEstado({ disponible: !!r.data?.disponible, historial: !!r.data?.historial, memoria: !!r.data?.memoria, puedeEnsenar: !!r.data?.puedeEnsenar, hoy: r.data?.hoy ?? null }))
+            .catch(() => setEstado({ disponible: false, historial: false, memoria: false, puedeEnsenar: false, hoy: null }));
     }, [abierto, estado]);
 
     useEffect(() => {
@@ -447,6 +448,15 @@ export function AsistenteFlotante() {
                             <History className="h-[18px] w-[18px]" />
                         </button>
                     )}
+                    {estado?.memoria && (
+                        <button type="button" aria-label="Memoria del negocio" title="Memoria del negocio" disabled={cargando}
+                            aria-pressed={vista === "memoria"}
+                            onClick={() => setVista((v) => (v === "memoria" ? "chat" : "memoria"))}
+                            className={cn("flex h-10 w-10 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-50",
+                                vista === "memoria" && "bg-muted text-foreground")}>
+                            <BookMarked className="h-[18px] w-[18px]" />
+                        </button>
+                    )}
                     <button type="button" aria-label="Nueva conversación" title="Nueva conversación" disabled={cargando}
                         onClick={nuevaConversacion}
                         className="flex h-10 w-10 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-50">
@@ -466,6 +476,8 @@ export function AsistenteFlotante() {
 
                 {vista === "historial" ? (
                     <HistorialAsistente actual={conversacionId} onAbrir={abrirConversacion} onBorradas={alBorrar} onVolver={() => setVista("chat")} />
+                ) : vista === "memoria" ? (
+                    <MemoriaAsistente onVolver={() => setVista("chat")} />
                 ) : (<>
                 {viendo.length > 0 && (
                     <div className="flex items-start gap-2 border-b border-border bg-muted/60 px-4 py-2 text-xs text-muted-foreground"
@@ -514,7 +526,7 @@ export function AsistenteFlotante() {
                             <Consultas herramientas={m.herramientas} />
                             {m.error
                                 ? <p className="text-sm text-red-600 dark:text-red-400">{m.texto}</p>
-                                : <TextoMarkdown texto={m.texto} onEnlace={abrirEnlace} />}
+                                : <TextoMarkdown texto={m.texto} onEnlace={abrirEnlace} puedeRecordar={!!(estado?.memoria && estado.puedeEnsenar)} />}
                             {!m.error && hojasDeRespuesta(m.texto).length > 0 && (
                                 <button type="button" onClick={() => exportarExcel(m.texto, mensajes[i - 1]?.texto ?? "")}
                                     title="Descarga las tablas y gráficos de esta respuesta en un Excel"

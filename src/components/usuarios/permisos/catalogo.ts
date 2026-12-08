@@ -39,7 +39,13 @@ export const MODULOS_PERMISOS: ModuloPermisos[] = [
         descripcion: "Dashboards de ventas, inventario y compras, cobranza, y caja y bancos con los datos de Valery.",
         icon: ChartColumn,
         acceso: { key: "verAnalitica", label: "Acceso a Análisis" },
-        permisos: [],
+        permisos: [
+            {
+                key: "ensenarAsistente",
+                label: "Enseñarle al asistente",
+                ayuda: "Agregar, corregir y borrar lo que el asistente recuerda del negocio (lo usa al responderle a todos).",
+            },
+        ],
     },
     {
         id: "pedidos",
