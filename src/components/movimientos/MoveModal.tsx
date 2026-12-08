@@ -5,8 +5,7 @@ import {
     Dialog,
     DialogContent,
     DialogHeader,
-    DialogTitle,
-    DialogFooter
+    DialogTitle
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -21,7 +20,7 @@ import {
     SelectTrigger,
     SelectValue,
 } from "@/components/ui/select";
-import { Bike, Lock, Plus, X } from "lucide-react";
+import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, Banknote, Bike, Check, Landmark, Lock, MoreHorizontal, Plus, X } from "lucide-react";
 import { tienePermiso } from "@/lib/permissions";
 import { textoNota } from "./reglas";
 
@@ -74,7 +73,7 @@ export default function MoveModal({ isOpen, onClose, onSuccess, move }: MoveModa
     const [cuentasDB, setCuentasDB] = useState<any[]>([]);
 
     const [formData, setFormData] = useState({
-        movimiento: "ingreso",
+        movimiento: "",
         cuenta: "",
         efectivo: "",
         zelle: "",
@@ -144,7 +143,7 @@ export default function MoveModal({ isOpen, onClose, onSuccess, move }: MoveModa
                 setNotasGuardadas(guardadas);
             } else {
                 setFormData({
-                    movimiento: "ingreso",
+                    movimiento: "",
                     cuenta: "",
                     efectivo: "",
                     zelle: "",
@@ -218,6 +217,18 @@ export default function MoveModal({ isOpen, onClose, onSuccess, move }: MoveModa
         setLoading(true);
 
         // Validaciones en el frontend
+        if (!formData.movimiento) {
+            Swal.fire({
+                title: 'Falta el tipo',
+                text: 'Elige si es un ingreso o un egreso.',
+                icon: 'warning',
+                confirmButtonColor: '#c43224',
+                target: document.getElementById('move-modal-content')
+            });
+            setLoading(false);
+            return;
+        }
+
         if (!formData.cuenta) {
             Swal.fire({
                 title: 'Campo Requerido',
@@ -359,7 +370,7 @@ export default function MoveModal({ isOpen, onClose, onSuccess, move }: MoveModa
 
             // Reset form
             setFormData({
-                movimiento: "ingreso",
+                movimiento: "",
                 cuenta: "",
                 efectivo: "",
                 zelle: "",
@@ -391,43 +402,50 @@ export default function MoveModal({ isOpen, onClose, onSuccess, move }: MoveModa
         }
     };
 
+    const esEgreso = formData.movimiento === "egreso";
+    const esIngreso = formData.movimiento === "ingreso";
+    const nombreCuenta = cuentasDB.find((c) => c.value === formData.cuenta)?.label || formData.cuenta;
+    const totalNum = parseFloat(formData.total) || 0;
+    const sinDolares = !formData.valorEnDolares || parseFloat(formData.valorEnDolares) <= 0;
+    const fechaHora = (v?: string) => (v ? new Date(v).toLocaleString("es-VE") : "—");
+
     return (
         <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
-            <DialogContent id="move-modal-content" className="sm:max-w-[700px] p-0 overflow-hidden bg-background max-h-[90vh] flex flex-col">
-                <DialogHeader className="sr-only">
-                    <DialogTitle>{move ? 'Editar Movimiento' : 'Nuevo Movimiento'}</DialogTitle>
+            <DialogContent
+                id="move-modal-content"
+                className={`sm:max-w-[700px] p-0 overflow-hidden bg-background max-h-[90vh] flex flex-col border-t-4 ${esEgreso ? "border-t-red-500" : esIngreso ? "border-t-emerald-500" : "border-t-border"}`}
+            >
+                <DialogHeader className="px-6 pt-5 pb-0 text-left">
+                    <DialogTitle className="text-base font-semibold">{move ? "Editar movimiento" : "Nuevo movimiento"}</DialogTitle>
                 </DialogHeader>
                 <form onSubmit={handleSubmit} className="flex flex-col min-h-0 flex-1">
+                    <div className="px-6 pt-4 pb-5 space-y-5 overflow-y-auto flex-1">
 
-                    {/* V1 Layout Match */}
-                    <div className="p-8 space-y-6 overflow-y-auto flex-1">
+                        {/* Tipo: dos tarjetas, ninguna marcada al crear */}
+                        <div role="radiogroup" aria-label="Tipo de movimiento" className="grid grid-cols-2 gap-3">
+                            <TarjetaTipo
+                                titulo="Ingreso"
+                                icono={<ArrowDownLeft className="h-4 w-4" aria-hidden="true" />}
+                                activa={esIngreso}
+                                color="ingreso"
+                                onClick={() => setFormData({ ...formData, movimiento: "ingreso" })}
+                            />
+                            <TarjetaTipo
+                                titulo="Egreso"
+                                icono={<ArrowUpRight className="h-4 w-4" aria-hidden="true" />}
+                                activa={esEgreso}
+                                color="egreso"
+                                onClick={() => setFormData({ ...formData, movimiento: "egreso" })}
+                            />
+                        </div>
 
-                        {/* Header Inputs */}
-                        <div className="space-y-4">
-                            <div className="space-y-1 text-sm">
-                                <Label className="text-foreground font-normal">Tipo de Movimiento:</Label>
-                                <Select
-                                    value={formData.movimiento}
-                                    onValueChange={(val) => setFormData({ ...formData, movimiento: val })}
-                                >
+                        {/* Cuenta y fecha */}
+                        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                            <div className="space-y-1.5 sm:col-span-2">
+                                <Label className="text-xs font-normal text-muted-foreground">Cuenta</Label>
+                                <Select value={formData.cuenta} onValueChange={(val) => setFormData({ ...formData, cuenta: val })}>
                                     <SelectTrigger className="h-10 w-full bg-background border-input">
-                                        <SelectValue placeholder="Select..." />
-                                    </SelectTrigger>
-                                    <SelectContent>
-                                        <SelectItem value="ingreso">Ingreso</SelectItem>
-                                        <SelectItem value="egreso">Egreso</SelectItem>
-                                    </SelectContent>
-                                </Select>
-                            </div>
-
-                            <div className="space-y-1 text-sm">
-                                <Label className="text-foreground font-normal">Cuenta Afectada:</Label>
-                                <Select
-                                    value={formData.cuenta}
-                                    onValueChange={(val) => setFormData({ ...formData, cuenta: val })}
-                                >
-                                    <SelectTrigger className="h-10 w-full bg-background border-input">
-                                        <SelectValue placeholder="Select..." />
+                                        <SelectValue placeholder="Elige una cuenta" />
                                     </SelectTrigger>
                                     <SelectContent>
                                         {cuentasDB.map((c) => (
@@ -436,262 +454,218 @@ export default function MoveModal({ isOpen, onClose, onSuccess, move }: MoveModa
                                     </SelectContent>
                                 </Select>
                             </div>
-
-                            {formData.movimiento === "egreso" && (
-                                <div className="rounded-md border border-input px-4 py-3">
-                                    <label className={`flex items-center gap-2.5 text-sm font-medium text-foreground ${notasBloqueadas ? "cursor-not-allowed" : "cursor-pointer"}`}>
-                                        <input
-                                            type="checkbox"
-                                            checked={esDelivery}
-                                            disabled={notasBloqueadas}
-                                            onChange={(e) => { setEsDelivery(e.target.checked); setNotaError(""); }}
-                                            className="h-4 w-4 accent-[#0b5ed7]"
-                                        />
-                                        <Bike className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
-                                        Es delivery
-                                    </label>
-
-                                    {esDelivery && (
-                                        <div className="mt-3 space-y-2">
-                                            <Label className="text-muted-foreground font-normal text-xs">
-                                                Notas de entrega (NE) <span className="text-[#c43224]">*</span>
-                                            </Label>
-                                            {!notasBloqueadas && (
-                                                <div className="flex gap-2">
-                                                    <Input
-                                                        value={notaTexto}
-                                                        inputMode="numeric"
-                                                        placeholder="09738"
-                                                        onChange={(e) => { setNotaTexto(e.target.value); setNotaError(""); }}
-                                                        onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); agregarNota(); } }}
-                                                        className="h-10 flex-1"
-                                                        aria-label="Número de nota de entrega"
-                                                    />
-                                                    <Button type="button" variant="outline" onClick={agregarNota} disabled={verificandoNota || !notaTexto.trim()} className="h-10">
-                                                        <Plus className="mr-1 h-4 w-4" aria-hidden="true" />
-                                                        {verificandoNota ? "Revisando..." : "Agregar"}
-                                                    </Button>
-                                                </div>
-                                            )}
-                                            <div className="flex flex-wrap gap-1.5">
-                                                {notas.length === 0 ? (
-                                                    <span className="text-xs text-muted-foreground">Sin notas todavía</span>
-                                                ) : notas.map((n) => (
-                                                    <span
-                                                        key={n}
-                                                        className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium ${notasBloqueadas ? "bg-muted text-muted-foreground" : "bg-sky-100 text-sky-800 dark:bg-sky-950 dark:text-sky-300"}`}
-                                                    >
-                                                        {notasBloqueadas && <Lock className="h-3 w-3" aria-hidden="true" />}
-                                                        {textoNota(n)}
-                                                        {!notasBloqueadas && (
-                                                            <button
-                                                                type="button"
-                                                                onClick={() => setNotas((prev) => prev.filter((x) => x !== n))}
-                                                                className="rounded-full hover:text-sky-950 dark:hover:text-white"
-                                                                aria-label={`Quitar ${textoNota(n)}`}
-                                                            >
-                                                                <X className="h-3.5 w-3.5" />
-                                                            </button>
-                                                        )}
-                                                    </span>
-                                                ))}
-                                            </div>
-                                            {notaError && <p className="text-xs text-[#c43224]">{notaError}</p>}
-                                            <p className="text-xs text-muted-foreground">
-                                                {notasBloqueadas
-                                                    ? 'Estas notas ya se guardaron. Solo quien tenga el permiso "Modificar notas de delivery" puede cambiarlas.'
-                                                    : "Escribe el número y pulsa Enter. Puedes agregar varias si el motorizado lleva paquetes de distintos clientes. Una nota usada no se puede volver a usar."}
-                                            </p>
-                                        </div>
-                                    )}
-                                </div>
-                            )}
-                        </div>
-
-                        {/* Forma de Pago/Cobro Section */}
-                        <div className="space-y-4 pt-2">
-                            <h3 className="text-2xl font-medium tracking-tight text-foreground border-none">Forma de Pago/Cobro</h3>
-
-                            {/* Top row payments */}
-                            <div className="grid grid-cols-1 gap-4 sm:grid-cols-3 sm:gap-6">
-                                <div className="space-y-1">
-                                    <Label className="text-muted-foreground font-normal text-xs">Efectivo:</Label>
-                                    <div className="relative">
-                                        <Input
-                                            type="number" step="0.01" min="0"
-                                            value={formData.efectivo}
-                                            onChange={(e) => setFormData({ ...formData, efectivo: e.target.value })}
-                                            onWheel={(e) => e.currentTarget.blur()}
-                                            className="w-full pr-8 h-10 no-spinner"
-                                        />
-                                        <span className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground font-semibold">$</span>
-                                    </div>
-                                </div>
-                                <div className="space-y-1">
-                                    <Label className="text-muted-foreground font-normal text-xs">Zelle:</Label>
-                                    <div className="relative">
-                                        <Input
-                                            type="number" step="0.01" min="0"
-                                            value={formData.zelle}
-                                            onChange={(e) => setFormData({ ...formData, zelle: e.target.value })}
-                                            onWheel={(e) => e.currentTarget.blur()}
-                                            className="w-full pr-8 h-10 no-spinner"
-                                        />
-                                        <span className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground font-semibold">$</span>
-                                    </div>
-                                </div>
-                                <div className="space-y-1">
-                                    <Label className="text-muted-foreground font-normal text-xs">Otro:</Label>
-                                    <div className="relative">
-                                        <Input
-                                            type="number" step="0.01" min="0"
-                                            value={formData.otro}
-                                            onChange={(e) => setFormData({ ...formData, otro: e.target.value })}
-                                            onWheel={(e) => e.currentTarget.blur()}
-                                            className="w-full pr-8 h-10 no-spinner"
-                                        />
-                                        <span className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground font-semibold">$</span>
-                                    </div>
-                                </div>
-                            </div>
-
-                            {/* Bolivares row */}
-                            <div className="space-y-1 pt-2">
-                                <Label className="text-muted-foreground font-normal text-xs">Bolivares:</Label>
-                                <div className="grid grid-cols-1 gap-4 sm:grid-cols-3 sm:gap-6">
-                                    <div className="space-y-1">
-                                        <Label className="text-foreground font-normal text-xs">Valor en dolares:</Label>
-                                        <div className="relative">
-                                            <Input
-                                                type="number" step="0.01" min="0"
-                                                value={formData.valorEnDolares}
-                                                onChange={(e) => setFormData({ ...formData, valorEnDolares: e.target.value })}
-                                                onWheel={(e) => e.currentTarget.blur()}
-                                                className="w-full pr-8 h-10 no-spinner"
-                                            />
-                                            <span className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground font-semibold">$</span>
-                                        </div>
-                                    </div>
-                                    <div className="space-y-1">
-                                        <Label className="text-foreground font-normal text-xs">Valor de cambio:</Label>
-                                        <div className="relative">
-                                            <Input
-                                                type="number" step="0.01" min="0"
-                                                disabled={!formData.valorEnDolares || parseFloat(formData.valorEnDolares) <= 0}
-                                                value={formData.valorDeCambio}
-                                                onChange={(e) => setFormData({ ...formData, valorDeCambio: e.target.value })}
-                                                onWheel={(e) => e.currentTarget.blur()}
-                                                className={`w-full pr-8 h-10 no-spinner ${(!formData.valorEnDolares || parseFloat(formData.valorEnDolares) <= 0) ? 'bg-gray-100 cursor-not-allowed opacity-70' : ''}`}
-                                            />
-                                            <span className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground font-semibold">Bs</span>
-                                        </div>
-                                    </div>
-                                    <div className="space-y-1">
-                                        <Label className="text-foreground font-normal text-xs leading-tight">Cantidad de bolivares:</Label>
-                                        <div className="relative">
-                                            <Input
-                                                type="number" step="0.01" min="0"
-                                                readOnly
-                                                value={formData.cantidadDeBolivares}
-                                                onWheel={(e) => e.currentTarget.blur()}
-                                                className="w-full pr-8 h-10 bg-gray-50 text-gray-600 font-medium cursor-default focus-visible:ring-0 no-spinner"
-                                            />
-                                            <span className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground font-semibold">Bs</span>
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
-
-                            {/* Total Row */}
-                            <div className="pt-4 pb-2">
-                                <div className="grid grid-cols-1 gap-4 sm:grid-cols-3 sm:gap-6 items-end">
-                                    <div className="space-y-1">
-                                        <Label className="text-muted-foreground font-normal text-xs">Total:</Label>
-                                        <div className="relative">
-                                            <Input
-                                                disabled
-                                                value={formData.total}
-                                                className="w-full pr-8 h-12 text-lg font-bold bg-muted/20 border-none no-spinner"
-                                            />
-                                            <span className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground font-bold text-lg">$</span>
-                                        </div>
-                                    </div>
-
-                                    {move && (
-                                        <>
-                                            <div className="space-y-1">
-                                                <Label className="text-muted-foreground font-normal text-xs">Creado por:</Label>
-                                                <div className="text-[10px] leading-tight text-foreground/80 bg-muted/30 p-2 rounded-md border border-border/50 h-12 flex flex-col justify-center">
-                                                    <p className="font-semibold truncate">{move.usuario || move.name || '—'}</p>
-                                                    <p className="opacity-70">{move.creado ? new Date(move.creado).toLocaleString() : (move.createdAt ? new Date(move.createdAt).toLocaleString() : '—')}</p>
-                                                </div>
-                                            </div>
-                                            <div className="space-y-1">
-                                                <Label className="text-muted-foreground font-normal text-xs">Editado por:</Label>
-                                                <div className="text-[10px] leading-tight text-foreground/80 bg-muted/30 p-2 rounded-md border border-border/50 h-12 flex flex-col justify-center">
-                                                    <p className="font-semibold truncate">{move.usuario_modifico || '—'}</p>
-                                                    <p className="opacity-70">{move.usuario_modifico ? new Date(move.updatedAt).toLocaleString() : '—'}</p>
-                                                </div>
-                                            </div>
-                                        </>
-                                    )}
-                                </div>
-                            </div>
-                        </div>
-
-                        {/* Concepto y Fecha */}
-                        <div className="space-y-4">
-                            <div className="space-y-1">
-                                <Label className="text-foreground font-normal text-sm">Concepto de Registro:</Label>
-                                <textarea
-                                    required
-                                    value={formData.concepto}
-                                    onChange={(e) => setFormData({ ...formData, concepto: e.target.value })}
-                                    className="flex min-h-[80px] w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring resize-none"
-                                />
-                                {formData.movimiento === "egreso" && !esDelivery && PALABRA_DELIVERY.test(formData.concepto) && (
-                                    <p className="text-xs text-amber-700 dark:text-amber-400">
-                                        Parece un delivery. Si lo es, marca &quot;Es delivery&quot; arriba y escribe las notas de entrega.
-                                    </p>
-                                )}
-                            </div>
-
-                            <div className="space-y-1 w-32">
-                                <Label className="text-foreground font-normal text-sm block mb-1">Fecha:</Label>
-                                <input
+                            <div className="space-y-1.5">
+                                <Label htmlFor="mov-fecha" className="flex items-center gap-1 text-xs font-normal text-muted-foreground">
+                                    Fecha {!canModifyDate && <Lock className="h-3 w-3" aria-label="Sin permiso para cambiar la fecha" />}
+                                </Label>
+                                <Input
+                                    id="mov-fecha"
                                     type="date"
                                     required
                                     value={formData.fecha}
                                     onChange={(e) => setFormData({ ...formData, fecha: e.target.value })}
                                     disabled={!canModifyDate}
-                                    className={`text-white px-3 py-2 rounded-md text-sm outline-none w-full ${!canModifyDate ? 'bg-gray-400 cursor-not-allowed' : 'bg-[#c43224] cursor-pointer'}`}
+                                    className="h-10 w-full"
                                 />
                             </div>
                         </div>
 
+                        {esEgreso && (
+                            <div className="rounded-md border border-input px-4 py-3">
+                                <label className={`flex items-center gap-2.5 text-sm font-medium text-foreground ${notasBloqueadas ? "cursor-not-allowed" : "cursor-pointer"}`}>
+                                    <input
+                                        type="checkbox"
+                                        checked={esDelivery}
+                                        disabled={notasBloqueadas}
+                                        onChange={(e) => { setEsDelivery(e.target.checked); setNotaError(""); }}
+                                        className="h-4 w-4 accent-[#0b5ed7]"
+                                    />
+                                    <Bike className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
+                                    Es delivery
+                                </label>
+
+                                {esDelivery && (
+                                    <div className="mt-3 space-y-2">
+                                        <Label className="text-muted-foreground font-normal text-xs">
+                                            Notas de entrega (NE) <span className="text-[#c43224]">*</span>
+                                        </Label>
+                                        {!notasBloqueadas && (
+                                            <div className="flex gap-2">
+                                                <Input
+                                                    value={notaTexto}
+                                                    inputMode="numeric"
+                                                    placeholder="09738"
+                                                    onChange={(e) => { setNotaTexto(e.target.value); setNotaError(""); }}
+                                                    onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); agregarNota(); } }}
+                                                    className="h-10 flex-1"
+                                                    aria-label="Número de nota de entrega"
+                                                />
+                                                <Button type="button" variant="outline" onClick={agregarNota} disabled={verificandoNota || !notaTexto.trim()} className="h-10">
+                                                    <Plus className="mr-1 h-4 w-4" aria-hidden="true" />
+                                                    {verificandoNota ? "Revisando..." : "Agregar"}
+                                                </Button>
+                                            </div>
+                                        )}
+                                        <div className="flex flex-wrap gap-1.5">
+                                            {notas.length === 0 ? (
+                                                <span className="text-xs text-muted-foreground">Sin notas todavía</span>
+                                            ) : notas.map((n) => (
+                                                <span
+                                                    key={n}
+                                                    className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium ${notasBloqueadas ? "bg-muted text-muted-foreground" : "bg-sky-100 text-sky-800 dark:bg-sky-950 dark:text-sky-300"}`}
+                                                >
+                                                    {notasBloqueadas && <Lock className="h-3 w-3" aria-hidden="true" />}
+                                                    {textoNota(n)}
+                                                    {!notasBloqueadas && (
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => setNotas((prev) => prev.filter((x) => x !== n))}
+                                                            className="rounded-full hover:text-sky-950 dark:hover:text-white"
+                                                            aria-label={`Quitar ${textoNota(n)}`}
+                                                        >
+                                                            <X className="h-3.5 w-3.5" />
+                                                        </button>
+                                                    )}
+                                                </span>
+                                            ))}
+                                        </div>
+                                        {notaError && <p className="text-xs text-[#c43224]">{notaError}</p>}
+                                        <p className="text-xs text-muted-foreground">
+                                            {notasBloqueadas
+                                                ? 'Estas notas ya se guardaron. Solo quien tenga el permiso "Modificar notas de delivery" puede cambiarlas.'
+                                                : "Escribe el número y pulsa Enter. Puedes agregar varias si el motorizado lleva paquetes de distintos clientes. Una nota usada no se puede volver a usar."}
+                                        </p>
+                                    </div>
+                                )}
+                            </div>
+                        )}
+
+                        {/* Forma de pago */}
+                        <div className="space-y-3 border-t pt-4">
+                            <h3 className="text-sm font-medium text-muted-foreground">Forma de pago</h3>
+                            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                                <CampoMonto etiqueta="Efectivo" icono={<Banknote className="h-3.5 w-3.5" aria-hidden="true" />} valor={formData.efectivo} onChange={(v) => setFormData({ ...formData, efectivo: v })} />
+                                <CampoMonto etiqueta="Zelle" icono={<Landmark className="h-3.5 w-3.5" aria-hidden="true" />} valor={formData.zelle} onChange={(v) => setFormData({ ...formData, zelle: v })} />
+                                <CampoMonto etiqueta="Otro" icono={<MoreHorizontal className="h-3.5 w-3.5" aria-hidden="true" />} valor={formData.otro} onChange={(v) => setFormData({ ...formData, otro: v })} />
+                            </div>
+
+                            <div className="rounded-md border px-3 py-2.5">
+                                <p className="mb-2 flex items-center gap-1.5 text-xs text-muted-foreground">
+                                    <ArrowLeftRight className="h-3.5 w-3.5" aria-hidden="true" /> Bolívares
+                                </p>
+                                <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)_auto_minmax(0,1.2fr)] items-center gap-2">
+                                    <CampoNumero valor={formData.valorEnDolares} sufijo="$" etiqueta="Valor en dólares" onChange={(v) => setFormData({ ...formData, valorEnDolares: v })} />
+                                    <span className="text-muted-foreground" aria-hidden="true">×</span>
+                                    <CampoNumero valor={formData.valorDeCambio} sufijo="Bs" etiqueta="Tasa de cambio" placeholder="Tasa" disabled={sinDolares} onChange={(v) => setFormData({ ...formData, valorDeCambio: v })} />
+                                    <span className="text-muted-foreground" aria-hidden="true">=</span>
+                                    <CampoNumero valor={formData.cantidadDeBolivares} sufijo="Bs" etiqueta="Cantidad de bolívares" soloLectura />
+                                </div>
+                            </div>
+                        </div>
+
+                        {/* Concepto */}
+                        <div className="space-y-1.5">
+                            <Label htmlFor="mov-concepto" className="text-xs font-normal text-muted-foreground">Concepto</Label>
+                            <textarea
+                                id="mov-concepto"
+                                required
+                                value={formData.concepto}
+                                onChange={(e) => setFormData({ ...formData, concepto: e.target.value })}
+                                className="flex min-h-[70px] w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring resize-none"
+                            />
+                            {esEgreso && !esDelivery && PALABRA_DELIVERY.test(formData.concepto) && (
+                                <p className="text-xs text-amber-700 dark:text-amber-400">
+                                    Parece un delivery. Si lo es, marca &quot;Es delivery&quot; arriba y escribe las notas de entrega.
+                                </p>
+                            )}
+                        </div>
                     </div>
 
-                    <div className="flex-shrink-0 px-8 py-4 bg-muted/30 border-t flex justify-end gap-3">
-                        <Button
-                            type="button"
-                            variant="secondary"
-                            onClick={onClose}
-                            disabled={loading}
-                            className="bg-gray-500 hover:bg-gray-600 text-white"
-                        >
-                            Cerrar
-                        </Button>
-                        <Button
-                            type="submit"
-                            disabled={loading || parseFloat(formData.total) <= 0}
-                            className="bg-[#0b5ed7] hover:bg-[#0a58ca] text-white"
-                        >
-                            {loading ? (move ? "Editando..." : "Creando...") : (move ? "Editar" : "Crear")}
-                        </Button>
+                    {/* Total, resumen y acciones */}
+                    <div className="flex-shrink-0 border-t bg-muted/30 px-6 py-3">
+                        <div className="flex flex-wrap items-center justify-between gap-3">
+                            <div>
+                                <p className="text-xs text-muted-foreground">Total</p>
+                                <p className="text-2xl font-semibold tabular-nums">$ {totalNum.toLocaleString("es-VE", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p>
+                            </div>
+                            <p className="flex-1 text-right text-sm text-muted-foreground">
+                                {formData.movimiento
+                                    ? <>{esEgreso ? "Egreso" : "Ingreso"}{nombreCuenta ? <> de <span className="font-medium text-foreground">{nombreCuenta}</span></> : null}</>
+                                    : "Elige si es ingreso o egreso"}
+                            </p>
+                            <div className="flex gap-2">
+                                <Button type="button" variant="outline" onClick={onClose} disabled={loading}>Cerrar</Button>
+                                <Button
+                                    type="submit"
+                                    disabled={loading || totalNum <= 0}
+                                    className={`text-white ${esEgreso ? "bg-red-600 hover:bg-red-700" : esIngreso ? "bg-emerald-600 hover:bg-emerald-700" : "bg-[#0b5ed7] hover:bg-[#0a58ca]"}`}
+                                >
+                                    {loading ? (move ? "Guardando..." : "Creando...") : `${move ? "Guardar" : "Crear"}${formData.movimiento ? ` ${formData.movimiento}` : ""}`}
+                                </Button>
+                            </div>
+                        </div>
+                        {move && (
+                            <p className="mt-1.5 text-[11px] text-muted-foreground">
+                                Creado por {move.usuario || move.name || "—"} · {fechaHora(move.creado || move.createdAt)}
+                                {move.usuario_modifico ? <> · Editado por {move.usuario_modifico} · {fechaHora(move.updatedAt)}</> : null}
+                            </p>
+                        )}
                     </div>
-
                 </form>
             </DialogContent>
         </Dialog>
+    );
+}
+
+/** Tarjeta de Ingreso o Egreso: la elegida va con su color, borde grueso y check. */
+function TarjetaTipo({ titulo, icono, activa, color, onClick }: { titulo: string; icono: React.ReactNode; activa: boolean; color: "ingreso" | "egreso"; onClick: () => void }) {
+    const tono = color === "ingreso"
+        ? { caja: "border-emerald-500 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400", punto: "bg-emerald-600 text-white" }
+        : { caja: "border-red-500 bg-red-500/10 text-red-700 dark:text-red-400", punto: "bg-red-600 text-white" };
+    return (
+        <button
+            type="button"
+            role="radio"
+            aria-checked={activa}
+            onClick={onClick}
+            className={`flex items-center gap-3 rounded-xl px-3 py-2.5 text-left text-[15px] font-semibold transition-colors ${activa ? `border-2 ${tono.caja}` : "border border-input text-muted-foreground hover:bg-muted/50"}`}
+        >
+            <span className={`flex h-8 w-8 items-center justify-center rounded-full ${activa ? tono.punto : "bg-muted text-muted-foreground"}`}>{icono}</span>
+            {titulo}
+            <span className={`ml-auto flex h-5 w-5 items-center justify-center rounded-full ${activa ? tono.punto : "border-2 border-input"}`}>
+                {activa && <Check className="h-3.5 w-3.5" aria-hidden="true" />}
+            </span>
+        </button>
+    );
+}
+
+/** Campo numérico con su unidad a la derecha. */
+function CampoNumero({ valor, sufijo, etiqueta, placeholder, disabled, soloLectura, onChange }: { valor: string; sufijo: string; etiqueta: string; placeholder?: string; disabled?: boolean; soloLectura?: boolean; onChange?: (v: string) => void }) {
+    return (
+        <div className="relative">
+            <Input
+                type="number" step="0.01" min="0"
+                aria-label={etiqueta}
+                placeholder={placeholder ?? "0.00"}
+                value={valor}
+                disabled={disabled}
+                readOnly={soloLectura}
+                tabIndex={soloLectura ? -1 : undefined}
+                onChange={(e) => onChange?.(e.target.value)}
+                onWheel={(e) => e.currentTarget.blur()}
+                className={`h-9 w-full pr-8 no-spinner ${soloLectura ? "bg-muted/50 text-muted-foreground font-medium cursor-default focus-visible:ring-0" : ""} ${disabled ? "cursor-not-allowed opacity-60" : ""}`}
+            />
+            <span className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-xs font-semibold text-muted-foreground">{sufijo}</span>
+        </div>
+    );
+}
+
+/** Tarjeta de una forma de pago en dólares. */
+function CampoMonto({ etiqueta, icono, valor, onChange }: { etiqueta: string; icono: React.ReactNode; valor: string; onChange: (v: string) => void }) {
+    return (
+        <div className="rounded-md border px-3 py-2.5">
+            <p className="mb-1.5 flex items-center gap-1.5 text-xs text-muted-foreground">{icono}{etiqueta}</p>
+            <CampoNumero valor={valor} sufijo="$" etiqueta={etiqueta} onChange={onChange} />
+        </div>
     );
 }
