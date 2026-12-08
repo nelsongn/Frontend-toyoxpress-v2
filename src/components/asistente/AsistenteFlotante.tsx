@@ -202,7 +202,7 @@ export function AsistenteFlotante() {
     const [mensajes, setMensajes] = useState<Mensaje[]>([]);
     const [texto, setTexto] = useState("");
     const [cargando, setCargando] = useState(false);
-    const [estado, setEstado] = useState<{ disponible: boolean; historial: boolean; memoria: boolean; hoy: string | null } | null>(null);
+    const [estado, setEstado] = useState<{ disponible: boolean; historial: boolean; memoria: boolean; puedeEnsenar: boolean; hoy: string | null } | null>(null);
     // Respuesta que va llegando (texto y consultas) y el control para detenerla
     const [enVivo, setEnVivo] = useState<EnVivo | null>(null);
     const detenerRef = useRef<AbortController | null>(null);
@@ -252,8 +252,8 @@ export function AsistenteFlotante() {
     useEffect(() => {
         if (!abierto || estado) return;
         api.get("/asistente/estado")
-            .then((r) => setEstado({ disponible: !!r.data?.disponible, historial: !!r.data?.historial, memoria: !!r.data?.memoria, hoy: r.data?.hoy ?? null }))
-            .catch(() => setEstado({ disponible: false, historial: false, memoria: false, hoy: null }));
+            .then((r) => setEstado({ disponible: !!r.data?.disponible, historial: !!r.data?.historial, memoria: !!r.data?.memoria, puedeEnsenar: !!r.data?.puedeEnsenar, hoy: r.data?.hoy ?? null }))
+            .catch(() => setEstado({ disponible: false, historial: false, memoria: false, puedeEnsenar: false, hoy: null }));
     }, [abierto, estado]);
 
     useEffect(() => {
@@ -526,7 +526,7 @@ export function AsistenteFlotante() {
                             <Consultas herramientas={m.herramientas} />
                             {m.error
                                 ? <p className="text-sm text-red-600 dark:text-red-400">{m.texto}</p>
-                                : <TextoMarkdown texto={m.texto} onEnlace={abrirEnlace} />}
+                                : <TextoMarkdown texto={m.texto} onEnlace={abrirEnlace} puedeRecordar={!!(estado?.memoria && estado.puedeEnsenar)} />}
                             {!m.error && hojasDeRespuesta(m.texto).length > 0 && (
                                 <button type="button" onClick={() => exportarExcel(m.texto, mensajes[i - 1]?.texto ?? "")}
                                     title="Descarga las tablas y gráficos de esta respuesta en un Excel"

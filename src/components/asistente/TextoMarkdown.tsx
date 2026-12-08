@@ -2,10 +2,11 @@ import { Fragment, type ReactNode } from "react";
 import { BarChart3 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { GraficoAsistente, leerGrafico } from "./GraficoAsistente";
+import { PropuestaRecuerdo } from "./PropuestaRecuerdo";
 
 /**
  * Markdown sencillo para las respuestas del asistente: títulos, listas, tablas, **negritas**,
- * _cursivas_, `código`, bloques ```grafico (gráficos) y enlaces internos. Arma elementos de React (nunca HTML crudo), así el texto no puede inyectar nada.
+ * _cursivas_, `código`, bloques ```grafico (gráficos), ```recordar (propuesta para la memoria del negocio) y enlaces internos. Arma elementos de React (nunca HTML crudo), así el texto no puede inyectar nada.
  * Los enlaces solo pueden abrir algo de la app: [Cliente](cliente:ID), [FAC 123](factura:ID) y [CODIGO](repuesto:CODIGO).
  * Cualquier otro enlace se muestra como texto.
  */
@@ -56,7 +57,7 @@ export function celdas(linea: string): string[] {
 export const esSeparador = (linea: string) => /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/.test(linea);
 const pareceNumero = (c: string) => /^[-+]?[$]?\s?[\d.,]+\s?(%|días|u)?$/.test(c);
 
-export function TextoMarkdown({ texto, onEnlace }: { texto: string; onEnlace?: AlEnlace }) {
+export function TextoMarkdown({ texto, onEnlace, puedeRecordar = false }: { texto: string; onEnlace?: AlEnlace; puedeRecordar?: boolean }) {
     const lineas = texto.replace(/\r\n/g, "\n").split("\n");
     const bloques: ReactNode[] = [];
     let i = 0;
@@ -76,7 +77,10 @@ export function TextoMarkdown({ texto, onEnlace }: { texto: string; onEnlace?: A
             while (i < lineas.length && !/^\s*```\s*$/.test(lineas[i])) contenido.push(lineas[i++]);
             const cerrado = i < lineas.length;
             i++;
-            if (lenguaje === "grafico") {
+            if (lenguaje === "recordar") {
+                // Propuesta para la memoria: solo con el bloque completo y si el usuario puede enseñar
+                if (cerrado && puedeRecordar) bloques.push(<PropuestaRecuerdo key={k++} contenido={contenido.join("\n")} />);
+            } else if (lenguaje === "grafico") {
                 const grafico = cerrado ? leerGrafico(contenido.join("\n")) : null;
                 bloques.push(grafico
                     ? <GraficoAsistente key={k++} grafico={grafico} />
