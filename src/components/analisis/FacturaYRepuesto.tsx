@@ -8,6 +8,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { MovimientosProductoModal } from "@/components/productos/MovimientosProductoModal";
 import { mensajeError, td, tdCodigo, tdNum, th, thNum } from "./Bloques";
 import { decimal, fecha, num, pct, usd } from "./formato";
+import { useContextoAsistente } from "@/lib/store/useContextoAsistente";
 
 /**
  * Pedido de Javier (4-dic-2026): desde el estado de cuenta se abre una factura con sus repuestos y,
@@ -63,6 +64,8 @@ export function FacturaModal({ documentoId, onClose }: { documentoId: number | n
     const [repuesto, setRepuesto] = useState<string | null>(null);
     const d = datos?.documento;
     const ver = !!datos?.verCostos;
+    useContextoAsistente("factura", documentoId && d ? `${d.etiqueta} ${d.numero}` : null, 4,
+        documentoId && d ? `documento_id ${documentoId} de ${d.cliente}, ${d.fecha}` : undefined);
 
     return (
         <>
@@ -174,6 +177,7 @@ export function FichaRepuestoModal({ codigo, onClose }: { codigo: string | null;
     const [recarga, setRecarga] = useState(0);
     const { datos, error } = useConsulta<Ficha>(codigo ? `repuestos/${encodeURIComponent(codigo)}?cobertura=${cobertura}&r=${recarga}` : null, codigo);
     const [movimientos, setMovimientos] = useState(false);
+    useContextoAsistente("repuesto", codigo ? `Repuesto ${codigo}` : null, 5, codigo ? `ficha abierta del repuesto ${codigo}${datos ? ` (${datos.repuesto.nombre})` : ""}` : undefined);
 
     return (
         <>

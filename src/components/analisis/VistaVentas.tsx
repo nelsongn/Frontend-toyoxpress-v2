@@ -5,6 +5,7 @@ import { cn } from "@/lib/utils";
 import { BarrasMes } from "./BarrasMes";
 import { BarraCelda, EstadoCarga, FilaKpis, FranjaDetalle, Kpi, Panel, Tabla, td, tdCodigo, tdNum, th, thNum, useAnalitica } from "./Bloques";
 import { diasDelMes, fecha, mesLargo, num, pct, usd, variacion } from "./formato";
+import { useContextoAsistente } from "@/lib/store/useContextoAsistente";
 
 interface Resumen { venta: number; margen: number; descuento: number; facturas: number; clientes: number; productos: number }
 interface Datos {
@@ -40,6 +41,8 @@ export function VistaVentas() {
     const { datos, error, cargando } = useAnalitica<Datos>(rango ? `ventas?desde=${rango.desde}&hasta=${rango.hasta}` : "ventas");
     const rangoMes = mes && datos ? diasDelMes(mes, datos.periodo.desde, datos.periodo.hasta) : null;
     const detalleMes = useAnalitica<Datos>(rangoMes ? `ventas?desde=${rangoMes.desde}&hasta=${rangoMes.hasta}` : null);
+    useContextoAsistente("ventas-filtro", mes ? `Mes ${mes}` : rango ? `Del ${rango.desde} al ${rango.hasta}` : "Últimos 12 meses", 2,
+        mes ? `mes elegido en el gráfico: ${mes}` : rango ? `rango elegido: desde ${rango.desde} hasta ${rango.hasta}` : undefined);
 
     const desdeInput = borrador.desde || datos?.periodo.desde || "";
     const hastaInput = borrador.hasta || datos?.periodo.hasta || "";

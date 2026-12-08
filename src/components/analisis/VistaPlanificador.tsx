@@ -10,6 +10,7 @@ import { Confianza, ListaProveedor, OpcionCruce, SelectorArticulo } from "./List
 import { ArticuloProveedor, excelParaProveedor } from "./exportarPedido";
 import { BarraCelda, EstadoCarga, mensajeError, FilaKpis, Kpi, Panel, Tabla, td, tdCodigo, tdNum, th, thNum, useAnalitica } from "./Bloques";
 import { decimal, fecha, num, pct, usd } from "./formato";
+import { useContextoAsistente } from "@/lib/store/useContextoAsistente";
 
 type Prioridad = "clave_cero" | "clave" | "normal";
 
@@ -100,6 +101,8 @@ export function VistaPlanificador() {
 
     const ruta = `planificador?cobertura=${cobertura}${monto != null ? `&monto=${monto}` : ""}${proveedor ? `&proveedor=${proveedor}` : ""}&r=${recarga}`;
     const { datos, error, cargando } = useAnalitica<Datos>(ruta, { conservar: true });
+    useContextoAsistente("planificador", datos?.pedido ? `Pedido a ${datos.pedido.proveedor} · ${cobertura} días` : `Cobertura ${cobertura} días`, 2,
+        `planificador_compras con cobertura ${cobertura}${datos?.pedido ? `, proveedor ${datos.pedido.proveedor} (id ${datos.pedido.proveedorId})` : ""}${monto != null ? `, monto ${monto}` : ""}`);
 
     /** Guarda el pedido como "en camino": desde ese momento el planificador lo descuenta. */
     const guardarPedido = async (pedido: NonNullable<Datos["pedido"]>) => {

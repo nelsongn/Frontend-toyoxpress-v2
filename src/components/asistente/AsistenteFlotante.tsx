@@ -6,6 +6,8 @@ import { Eye, Loader2, Maximize2, Minimize2, Plus, Send, Sparkles, X } from "luc
 import axios from "axios";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
+import { useAuthStore } from "@/lib/store/useAuthStore";
+import { ordenarContexto, useContexto } from "@/lib/store/useContextoAsistente";
 import { TextoMarkdown } from "./TextoMarkdown";
 
 /**
@@ -82,6 +84,20 @@ const SUGERENCIAS_GENERALES = [
     "¿Qué repuestos clave están agotados?",
 ];
 
+// Preguntas sugeridas cuando hay algo abierto en pantalla (la más específica gana)
+const SUGERENCIAS_CONTEXTO: Record<string, string[]> = {
+    repuesto: ["¿Cuánto se vendió de este repuesto en el año y cuándo hay que reponerlo?", "¿Quiénes son los clientes que más lo compran?"],
+    "movimientos-repuesto": ["¿Por qué bajó tanto el stock de este repuesto?", "¿Cuánto se vendió de este repuesto en el año y cuándo hay que reponerlo?"],
+    factura: ["¿Qué margen dejó esta factura?", "¿Esta factura ya está pagada?"],
+    cliente: ["¿Cuánto debe este cliente y qué tiene vencido?", "¿Qué le compra más este cliente y cómo van sus compras este año?"],
+    "venta-cliente": ["¿Cuánto debe este cliente y qué tiene vencido?", "¿Qué le compra más este cliente?"],
+    movimiento: ["¿Hay otros movimientos parecidos a este en el mes?"],
+    planificador: ["¿Por qué conviene este pedido y qué repuestos son los más urgentes?"],
+};
+
+/** Guarda la conversación en la pestaña del navegador: no se pierde al recargar (sí al cerrar la pestaña). */
+const CLAVE_GUARDADO = (usuario: string | null) => `toyoxpress-asistente:${usuario ?? ""}`;
+
 function paginaActual(pathname: string) {
     if (pathname === "/") return { nombre: "Dashboard", sugerencias: SUGERENCIAS_GENERALES };
     return PAGINAS.find((p) => pathname.startsWith(p.prefijo)) ?? { nombre: "", sugerencias: SUGERENCIAS_GENERALES };
@@ -98,6 +114,36 @@ export function AsistenteFlotante() {
     const finRef = useRef<HTMLDivElement>(null);
     const entradaRef = useRef<HTMLTextAreaElement>(null);
     const pagina = paginaActual(pathname);
+    const usuario = useAuthStore((s) => s.name);
+    const entradas = useContexto((s) => s.entradas);
+    const contexto = ordenarContexto(entradas);
+    const especifica = [...contexto].reverse().find((e) => SUGERENCIAS_CONTEXTO[e.clave]);
+    const sugerencias = especifica ? SUGERENCIAS_CONTEXTO[especifica.clave] : pagina.sugerencias;
+    const viendo = [pagina.nombre, ...contexto.map((e) => e.etiqueta)].filter(Boolean);
+    // Lo que va al asistente: la sección y, debajo, cada cosa abierta con sus datos (ids, filtros)
+    const enPantalla = [
+        pagina.nombre ? `${pagina.nombre} (${pathname})` : pathname,
+        ...contexto.map((e) => `- ${e.etiqueta}${e.detalle ? ` (${e.detalle})` : ""}`),
+    ].join("\n");
+
+    // Recupera la conversación (y si la ventana estaba abierta) al recargar la página
+    const [recuperado, setRecuperado] = useState(false);
+    useEffect(() => {
+        try {
+            const guardado = JSON.parse(sessionStorage.getItem(CLAVE_GUARDADO(usuario)) ?? "null");
+            if (guardado && Array.isArray(guardado.mensajes)) {
+                setMensajes(guardado.mensajes);
+                setAbierto(!!guardado.abierto);
+            }
+        } catch { /* guardado dañado: se empieza de cero */ }
+        setRecuperado(true);
+    }, [usuario]);
+    useEffect(() => {
+        if (!recuperado) return;
+        try {
+            sessionStorage.setItem(CLAVE_GUARDADO(usuario), JSON.stringify({ mensajes: mensajes.slice(-40), abierto }));
+        } catch { /* sin espacio: no se guarda */ }
+    }, [mensajes, abierto, usuario, recuperado]);
 
     // Al abrir por primera vez se consulta si el asistente está activado en el servidor
     useEffect(() => {
@@ -133,7 +179,7 @@ export function AsistenteFlotante() {
         try {
             const r = await api.post("/asistente/preguntar", {
                 mensajes: conversacion.filter((m) => !m.error).map((m) => ({ rol: m.rol, texto: m.texto })),
-                pagina: pagina.nombre ? `${pagina.nombre} (${pathname})` : pathname,
+                pagina: enPantalla,
             }, { timeout: 170_000 });
             setMensajes((prev) => [...prev, { rol: "asistente", texto: r.data.respuesta, herramientas: r.data.herramientas }]);
         } catch (e) {
@@ -209,13 +255,20 @@ export function AsistenteFlotante() {
                     </button>
                 </div>
 
+                {viendo.length > 0 && (
+                    <div className="flex items-start gap-2 border-b border-border bg-muted/60 px-4 py-2 text-xs text-muted-foreground"
+                        title="El asistente sabe qué tienes abierto: puedes preguntar por «este cliente» o «este repuesto»">
+                        <Eye className="mt-px h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                        <span className="min-w-0">
+                            Viendo:{" "}
+                            {viendo.map((v, i) => (
+                                <span key={i}>{i > 0 && <span className="px-1 text-muted-foreground/70">›</span>}<strong className="font-medium text-foreground">{v}</strong></span>
+                            ))}
+                        </span>
+                    </div>
+                )}
+
                 <div className="flex flex-1 flex-col gap-4 overflow-y-auto bg-muted/30 px-4 py-4">
-                    {pagina.nombre && (
-                        <div className="flex items-center gap-2 rounded-lg bg-muted px-3 py-2 text-xs text-muted-foreground">
-                            <Eye className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                            <span>Viendo: <strong className="text-foreground">{pagina.nombre}</strong></span>
-                        </div>
-                    )}
 
                     {desactivado && (
                         <div className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-100">
@@ -229,7 +282,7 @@ export function AsistenteFlotante() {
                                 Pregunta en tus palabras sobre ventas, inventario, cobranza, caja o compras. Consulta los mismos datos de Análisis.
                             </p>
                             <div className="flex flex-col gap-2">
-                                {pagina.sugerencias.map((s) => (
+                                {sugerencias.map((s) => (
                                     <button key={s} type="button" onClick={() => enviar(s)}
                                         className="rounded-lg border border-border bg-background px-3 py-2 text-left text-sm hover:border-primary/50 hover:bg-primary/5">
                                         {s}

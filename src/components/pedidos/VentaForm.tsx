@@ -18,6 +18,7 @@ import {
 import { RefBadge } from "@/components/productos/RefBadge";
 import { formatExcelDate } from "@/lib/utils";
 import Swal from "sweetalert2";
+import { useContextoAsistente } from "@/lib/store/useContextoAsistente";
 
 // PDFDownloadLink must be dynamically imported to prevent SSR errors in Next.js
 const PDFDownloadLink = dynamic(
@@ -122,6 +123,8 @@ export function VentaForm({ onSuccess }: Props) {
     const [clienteResults, setClienteResults] = useState<Cliente[]>([]);
     const [clienteLoading, setClienteLoading] = useState(false);
     const [selectedCliente, setSelectedCliente] = useState<Cliente | null>(null);
+    useContextoAsistente("venta-cliente", selectedCliente ? `Venta a ${selectedCliente.Nombre}` : null, 3,
+        selectedCliente ? `armando una venta para el cliente RIF ${selectedCliente.Rif}` : undefined);
     const clienteTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
 
     // Product search

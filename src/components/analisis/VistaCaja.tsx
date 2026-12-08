@@ -5,6 +5,7 @@ import { cn } from "@/lib/utils";
 import { BarrasMes } from "./BarrasMes";
 import { BarraCelda, EstadoCarga, FilaKpis, FranjaDetalle, Kpi, Panel, Tabla, td, tdNum, th, thNum, useAnalitica } from "./Bloques";
 import { diasDelMes, fecha, mesLargo, num, pct, usd, usdExacto } from "./formato";
+import { useContextoAsistente } from "@/lib/store/useContextoAsistente";
 
 interface Datos {
     periodo: { desde: string; hasta: string };
@@ -37,6 +38,7 @@ export function VistaCaja() {
     const { datos, error, cargando } = useAnalitica<Datos>("caja");
     const rangoMes = mes && datos ? diasDelMes(mes, datos.periodo.desde, datos.periodo.hasta) : null;
     const detalleMes = useAnalitica<Datos>(rangoMes ? `caja?desde=${rangoMes.desde}&hasta=${rangoMes.hasta}` : null);
+    useContextoAsistente("caja-mes", mes ? `Mes ${mes}` : null, 2, mes ? `mes elegido en el gráfico: ${mes}` : undefined);
 
     if (!datos || cargando || error) return <EstadoCarga cargando={cargando} error={error} />;
 

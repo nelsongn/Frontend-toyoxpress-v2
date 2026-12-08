@@ -7,6 +7,7 @@ import { cn } from "@/lib/utils";
 import { EstadoCarga, FilaKpis, Kpi, mensajeError, Panel, Tabla, td, tdNum, th, thNum, useAnalitica } from "./Bloques";
 import { fecha, num, usd } from "./formato";
 import { FacturaModal } from "./FacturaYRepuesto";
+import { useContextoAsistente } from "@/lib/store/useContextoAsistente";
 
 interface ClienteEncontrado { id: number; nombre: string; rif: string; vendedor: string; saldo: number; vencido: number }
 
@@ -98,6 +99,7 @@ export function EstadoCuenta({ clienteId, hasta, onCerrar }: { clienteId: number
     const { datos, error, cargando } = useAnalitica<Estado>(`clientes/${clienteId}/estado-cuenta?desde=${hasta}&hasta=${hasta}`, { conservar: true });
     // Factura abierta con sus repuestos (pedido de Javier: llegar desde aquí a las piezas que compró)
     const [factura, setFactura] = useState<number | null>(null);
+    useContextoAsistente("cliente", datos ? `Cliente ${datos.cliente.nombre}` : null, 3, `estado de cuenta abierto: cliente_id ${clienteId}`);
 
     if (!datos) return <EstadoCarga cargando={cargando} error={error} />;
     const c = datos.cliente;
