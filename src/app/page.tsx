@@ -33,6 +33,12 @@ const TITULOS: Record<Perfil, string> = {
   catalogo: "Catálogo",
 };
 
+/** 19:05 → "7:05 p. m." */
+function horaCorta(horas: number, minutos: number) {
+  const h12 = horas % 12 === 0 ? 12 : horas % 12;
+  return `${h12}:${String(minutos).padStart(2, "0")} ${horas < 12 ? "a. m." : "p. m."}`;
+}
+
 function saludo(hora: number) {
   if (hora < 12) return "Buenos días";
   if (hora < 19) return "Buenas tardes";
@@ -49,7 +55,20 @@ export default function Dashboard() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   // Hora de referencia para el saludo y la fecha (Caracas)
-  const [ahora] = useState(() => Date.now());
+  const [ahora, setAhora] = useState(() => Date.now());
+  // El reloj del saludo avanza solo, al cambiar cada minuto
+  useEffect(() => {
+    let intervalo: ReturnType<typeof setInterval> | undefined;
+    const tic = () => setAhora(Date.now());
+    const alinear = setTimeout(() => {
+      tic();
+      intervalo = setInterval(tic, 60_000);
+    }, 60_000 - (Date.now() % 60_000));
+    return () => {
+      clearTimeout(alinear);
+      if (intervalo) clearInterval(intervalo);
+    };
+  }, []);
 
   useEffect(() => {
     if (!token) return;
@@ -119,7 +138,7 @@ export default function Dashboard() {
             {perfil ? TITULOS[perfil] : stats.esAdmin ? "Dashboard general" : "Mi resumen diario"}
           </h1>
           <p className="mt-2 text-muted-foreground">
-            {saludo(hora.horas)}{nombre ? `, ${nombre}` : ""} · {hora.dia} {hora.fecha}, hora de Caracas
+            {saludo(hora.horas)}{nombre ? `, ${nombre}` : ""} · {hora.dia} {hora.fecha}, {horaCorta(hora.horas, hora.minutos)} hora de Caracas
           </p>
         </div>
         {(puedeRegistrarMovimiento || puedeVender || puedeCargarLista) && (
