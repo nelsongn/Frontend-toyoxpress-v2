@@ -152,6 +152,14 @@ export default function Dashboard() {
         )}
       </div>
 
+      {/* Distribución de saldos: lo primero del dashboard, para todos los que ven cuentas */}
+      {stats.puedeVerCuentas && (
+        <SaldosCuentas
+          cuentas={stats.cuentas}
+          total={permisos?.verSaldoTotal === true ? stats.financiero.saldoTotal : null}
+        />
+      )}
+
       {perfil === "negocio" && resumen?.negocio && resumen.fechaDatos && (
         <ResumenNegocio datos={resumen.negocio} fechaDatos={resumen.fechaDatos} ultimaCargaValery={resumen.ultimaCargaValery ?? null} hoy={resumen.hoy} />
       )}
@@ -164,18 +172,10 @@ export default function Dashboard() {
       {perfil === "oficina" && resumen?.oficina && (
         <>
           <LoDelDiaKpis datos={resumen.oficina} />
-          <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+          <div className="grid gap-4 md:grid-cols-2">
             <div className={COLUMNA}>
               <PendientesPorCuenta datos={resumen.oficina} />
             </div>
-            {stats.puedeVerCuentas && (
-              <div className={COLUMNA}>
-                <SaldosCuentas
-                  cuentas={stats.cuentas}
-                  total={permisos?.verSaldoTotal === true ? stats.financiero.saldoTotal : null}
-                />
-              </div>
-            )}
             {verSincronizacion && stats.sincronizacion && (
               <div className={COLUMNA}>
                 <EstadoSincronizacion
@@ -201,8 +201,8 @@ export default function Dashboard() {
           {perfil === "negocio" && (
             <h2 className="pt-2 text-lg font-semibold tracking-tight text-foreground">Hoy</h2>
           )}
-          {/* Fila superior: caja de hoy, pendientes + catálogo, distribución de saldos */}
-          <div className={`grid gap-4 md:grid-cols-2 ${stats.puedeVerCuentas ? "xl:grid-cols-3" : ""}`}>
+          {/* Fila superior: caja de hoy, pendientes + catálogo */}
+          <div className="grid gap-4 md:grid-cols-2">
             {stats.puedeVerMovimientos && (
               <CajaHoy ingresos={stats.financiero.ingresosHoy} egresos={stats.financiero.egresosHoy} />
             )}
@@ -243,14 +243,6 @@ export default function Dashboard() {
               </section>
             </div>
 
-            {stats.puedeVerCuentas && (
-              <div className={`${COLUMNA} md:col-span-2 xl:col-span-1`}>
-                <SaldosCuentas
-                  cuentas={stats.cuentas}
-                  total={permisos?.verSaldoTotal === true ? stats.financiero.saldoTotal : null}
-                />
-              </div>
-            )}
           </div>
 
           {/* Actividad reciente (izquierda) y sincronización a todo el alto (derecha) */}
