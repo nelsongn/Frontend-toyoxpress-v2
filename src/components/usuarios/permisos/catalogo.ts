@@ -42,6 +42,11 @@ export const MODULOS_PERMISOS: ModuloPermisos[] = [
         acceso: { key: "verAnalitica", label: "Acceso a Análisis" },
         permisos: [
             {
+                key: "verResumenNegocio",
+                label: "Ver resumen del negocio en el Dashboard",
+                ayuda: "Ventas, margen, cobranza y vendedores al entrar. Sin esto, ve su Dashboard de siempre (p. ej. lo del día).",
+            },
+            {
                 key: "ensenarAsistente",
                 label: "Enseñarle al asistente",
                 ayuda: "Agregar, corregir y borrar lo que el asistente recuerda del negocio (lo usa al responderle a todos).",
