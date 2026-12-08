@@ -1,0 +1,297 @@
+"use client";
+
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { usePathname } from "next/navigation";
+import { Eye, Loader2, Maximize2, Minimize2, Plus, Send, Sparkles, X } from "lucide-react";
+import axios from "axios";
+import { api } from "@/lib/api";
+import { cn } from "@/lib/utils";
+import { TextoMarkdown } from "./TextoMarkdown";
+
+/**
+ * Asistente de Análisis (versión 1: solo consulta). Botón flotante abajo a la derecha que abre un
+ * panel lateral para preguntar en lenguaje natural sobre ventas, inventario, cobranza, caja y compras.
+ * Solo lo ve quien tiene "Acceso a Análisis"; el backend vuelve a validar el permiso.
+ */
+
+type Mensaje = { rol: "usuario" | "asistente"; texto: string; herramientas?: string[]; error?: boolean };
+
+const NOMBRES_HERRAMIENTA: Record<string, string> = {
+    estado_datos: "Estado de los datos",
+    resumen_ventas: "Ventas",
+    inventario: "Inventario",
+    cobranza: "Cobranza",
+    por_cobrar_vendedores: "Por cobrar por vendedor",
+    caja: "Caja",
+    planificador_compras: "Planificador de compras",
+    pedidos_en_camino: "Pedidos en camino",
+    liquidacion: "Liquidación",
+    buscar_clientes: "Buscar clientes",
+    estado_cuenta_cliente: "Estado de cuenta",
+    factura: "Factura",
+    buscar_repuestos: "Buscar repuestos",
+    ficha_repuesto: "Ficha del repuesto",
+    movimientos_repuesto: "Movimientos del repuesto",
+    consulta_sql: "Consulta a la base",
+};
+
+const PAGINAS: { prefijo: string; nombre: string; sugerencias: string[] }[] = [
+    {
+        prefijo: "/analisis", nombre: "Análisis", sugerencias: [
+            "¿Cómo van las ventas de este mes contra el mes anterior?",
+            "¿Qué clientes deben más y desde cuándo?",
+            "¿Qué repuestos clave están agotados y a quién se los pido?",
+        ],
+    },
+    {
+        prefijo: "/productos", nombre: "Productos", sugerencias: [
+            "¿Cuáles fueron los 10 repuestos más vendidos en los últimos 3 meses?",
+            "¿Qué repuestos tienen dinero parado sin venderse?",
+            "¿Cuántos filtros de aceite tenemos en stock?",
+        ],
+    },
+    {
+        prefijo: "/clientes", nombre: "Clientes", sugerencias: [
+            "¿Qué clientes compraban seguido y dejaron de comprar en los últimos 3 meses?",
+            "¿Quiénes son los 10 mejores clientes del año?",
+        ],
+    },
+    {
+        prefijo: "/pedidos", nombre: "Pedidos", sugerencias: [
+            "¿Cuántos pedidos de la app se hicieron esta semana y cuántos quedaron con error?",
+            "¿Qué vendedor vendió más este mes?",
+        ],
+    },
+    {
+        prefijo: "/movimientos", nombre: "Movimientos", sugerencias: [
+            "¿Cuánto entró y salió de caja este mes, por cuenta?",
+            "¿Cuáles fueron los egresos más grandes del mes?",
+        ],
+    },
+    {
+        prefijo: "/cuentas", nombre: "Cuentas", sugerencias: [
+            "¿Cuál es el saldo de cada cuenta?",
+            "¿Cuánto entró y salió de caja este mes, por cuenta?",
+        ],
+    },
+];
+
+const SUGERENCIAS_GENERALES = [
+    "¿Cómo van las ventas de este mes contra el mes anterior?",
+    "¿Qué clientes tienen deuda vencida de más de 30 días?",
+    "¿Qué repuestos clave están agotados?",
+];
+
+function paginaActual(pathname: string) {
+    if (pathname === "/") return { nombre: "Dashboard", sugerencias: SUGERENCIAS_GENERALES };
+    return PAGINAS.find((p) => pathname.startsWith(p.prefijo)) ?? { nombre: "", sugerencias: SUGERENCIAS_GENERALES };
+}
+
+export function AsistenteFlotante() {
+    const pathname = usePathname();
+    const [abierto, setAbierto] = useState(false);
+    const [ampliado, setAmpliado] = useState(false);
+    const [mensajes, setMensajes] = useState<Mensaje[]>([]);
+    const [texto, setTexto] = useState("");
+    const [cargando, setCargando] = useState(false);
+    const [estado, setEstado] = useState<{ disponible: boolean } | null>(null);
+    const finRef = useRef<HTMLDivElement>(null);
+    const entradaRef = useRef<HTMLTextAreaElement>(null);
+    const pagina = paginaActual(pathname);
+
+    // Al abrir por primera vez se consulta si el asistente está activado en el servidor
+    useEffect(() => {
+        if (!abierto || estado) return;
+        api.get("/asistente/estado")
+            .then((r) => setEstado({ disponible: !!r.data?.disponible }))
+            .catch(() => setEstado({ disponible: false }));
+    }, [abierto, estado]);
+
+    useEffect(() => {
+        if (abierto) entradaRef.current?.focus();
+    }, [abierto]);
+
+    useEffect(() => {
+        finRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+    }, [mensajes, cargando]);
+
+    // Esc cierra el panel
+    useEffect(() => {
+        if (!abierto) return;
+        const alPresionar = (e: globalThis.KeyboardEvent) => { if (e.key === "Escape") setAbierto(false); };
+        window.addEventListener("keydown", alPresionar);
+        return () => window.removeEventListener("keydown", alPresionar);
+    }, [abierto]);
+
+    const enviar = async (pregunta: string) => {
+        const limpia = pregunta.trim();
+        if (!limpia || cargando) return;
+        const conversacion: Mensaje[] = [...mensajes, { rol: "usuario", texto: limpia }];
+        setMensajes(conversacion);
+        setTexto("");
+        setCargando(true);
+        try {
+            const r = await api.post("/asistente/preguntar", {
+                mensajes: conversacion.filter((m) => !m.error).map((m) => ({ rol: m.rol, texto: m.texto })),
+                pagina: pagina.nombre ? `${pagina.nombre} (${pathname})` : pathname,
+            }, { timeout: 170_000 });
+            setMensajes((prev) => [...prev, { rol: "asistente", texto: r.data.respuesta, herramientas: r.data.herramientas }]);
+        } catch (e) {
+            const err = axios.isAxiosError(e) ? e : null;
+            const mensaje = (err?.response?.data as { message?: string } | undefined)?.message
+                ?? (err?.code === "ECONNABORTED" ? "La pregunta tardó demasiado. Prueba con algo más acotado." : "No se pudo conectar con el asistente.");
+            setMensajes((prev) => [...prev, { rol: "asistente", texto: mensaje, error: true }]);
+        } finally {
+            setCargando(false);
+        }
+    };
+
+    const alEnviar = (e: FormEvent) => {
+        e.preventDefault();
+        enviar(texto);
+    };
+
+    const alTeclear = (e: KeyboardEvent<HTMLTextAreaElement>) => {
+        if (e.key === "Enter" && !e.shiftKey) {
+            e.preventDefault();
+            enviar(texto);
+        }
+    };
+
+    if (!abierto) {
+        return (
+            <button
+                type="button"
+                onClick={() => setAbierto(true)}
+                aria-label="Abrir asistente"
+                className="fixed bottom-5 right-5 z-40 flex h-12 items-center gap-2 rounded-full bg-primary pl-3.5 pr-4 text-sm font-semibold text-primary-foreground shadow-lg shadow-primary/30 transition hover:brightness-110 md:bottom-7 md:right-7 md:h-14 md:pl-4 md:pr-5 md:text-[15px] print:hidden"
+            >
+                <Sparkles className="h-5 w-5" aria-hidden="true" />
+                Preguntar
+            </button>
+        );
+    }
+
+    const desactivado = estado !== null && !estado.disponible;
+
+    return (
+        <>
+            {ampliado && <div className="fixed inset-0 z-[55] bg-black/30" onClick={() => setAmpliado(false)} aria-hidden="true" />}
+            <aside
+                aria-label="Asistente"
+                className={cn(
+                    "fixed z-[60] flex flex-col border-border bg-background shadow-2xl print:hidden",
+                    ampliado
+                        ? "inset-0 md:inset-x-[8%] md:inset-y-6 md:rounded-xl md:border"
+                        : "inset-y-0 right-0 w-full border-l sm:w-[440px]",
+                )}
+            >
+                <div className="flex items-center gap-1 border-b border-border py-2 pl-4 pr-2">
+                    <div className="mr-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary" aria-hidden="true">
+                        <Sparkles className="h-4 w-4" />
+                    </div>
+                    <h2 className="flex-1 text-base font-semibold">Asistente</h2>
+                    <button type="button" aria-label="Nueva conversación" title="Nueva conversación" disabled={cargando}
+                        onClick={() => { setMensajes([]); setTexto(""); entradaRef.current?.focus(); }}
+                        className="flex h-10 w-10 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-50">
+                        <Plus className="h-[18px] w-[18px]" />
+                    </button>
+                    <button type="button" aria-label={ampliado ? "Reducir" : "Ampliar"} title={ampliado ? "Reducir" : "Ampliar"}
+                        onClick={() => setAmpliado((a) => !a)}
+                        className="hidden h-10 w-10 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground sm:flex">
+                        {ampliado ? <Minimize2 className="h-[18px] w-[18px]" /> : <Maximize2 className="h-[18px] w-[18px]" />}
+                    </button>
+                    <button type="button" aria-label="Cerrar asistente" title="Cerrar"
+                        onClick={() => { setAbierto(false); setAmpliado(false); }}
+                        className="flex h-10 w-10 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground">
+                        <X className="h-[18px] w-[18px]" />
+                    </button>
+                </div>
+
+                <div className="flex flex-1 flex-col gap-4 overflow-y-auto bg-muted/30 px-4 py-4">
+                    {pagina.nombre && (
+                        <div className="flex items-center gap-2 rounded-lg bg-muted px-3 py-2 text-xs text-muted-foreground">
+                            <Eye className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                            <span>Viendo: <strong className="text-foreground">{pagina.nombre}</strong></span>
+                        </div>
+                    )}
+
+                    {desactivado && (
+                        <div className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-100">
+                            El asistente todavía no está activado en el servidor. Avísale al administrador.
+                        </div>
+                    )}
+
+                    {mensajes.length === 0 && !desactivado && (
+                        <div className="flex flex-col gap-3">
+                            <p className="text-sm text-muted-foreground">
+                                Pregunta en tus palabras sobre ventas, inventario, cobranza, caja o compras. Consulta los mismos datos de Análisis.
+                            </p>
+                            <div className="flex flex-col gap-2">
+                                {pagina.sugerencias.map((s) => (
+                                    <button key={s} type="button" onClick={() => enviar(s)}
+                                        className="rounded-lg border border-border bg-background px-3 py-2 text-left text-sm hover:border-primary/50 hover:bg-primary/5">
+                                        {s}
+                                    </button>
+                                ))}
+                            </div>
+                        </div>
+                    )}
+
+                    {mensajes.map((m, i) => m.rol === "usuario" ? (
+                        <div key={i} className="max-w-[85%] self-end whitespace-pre-wrap rounded-2xl rounded-br-sm bg-primary px-3.5 py-2.5 text-sm leading-snug text-primary-foreground">
+                            {m.texto}
+                        </div>
+                    ) : (
+                        <div key={i} className="flex flex-col gap-2">
+                            {!!m.herramientas?.length && (
+                                <div className="flex flex-wrap gap-1.5 text-[11px] text-muted-foreground">
+                                    <span className="py-0.5">Consultó:</span>
+                                    {[...new Set(m.herramientas)].map((h) => (
+                                        <span key={h} className="rounded-md bg-muted px-2 py-0.5">{NOMBRES_HERRAMIENTA[h] ?? h}</span>
+                                    ))}
+                                </div>
+                            )}
+                            {m.error
+                                ? <p className="text-sm text-red-600 dark:text-red-400">{m.texto}</p>
+                                : <TextoMarkdown texto={m.texto} />}
+                        </div>
+                    ))}
+
+                    {cargando && (
+                        <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                            <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                            Consultando los datos…
+                        </div>
+                    )}
+                    <div ref={finRef} />
+                </div>
+
+                <form onSubmit={alEnviar} className="flex flex-col gap-1.5 border-t border-border bg-background px-3 pb-3 pt-3">
+                    <label htmlFor="pregunta-asistente" className="sr-only">Tu pregunta</label>
+                    <div className="flex items-end gap-2 rounded-xl border border-input py-1.5 pl-3 pr-1.5 focus-within:border-primary/60">
+                        <textarea
+                            id="pregunta-asistente"
+                            ref={entradaRef}
+                            rows={2}
+                            value={texto}
+                            maxLength={2000}
+                            onChange={(e) => setTexto(e.target.value)}
+                            onKeyDown={alTeclear}
+                            disabled={desactivado}
+                            placeholder="Escribe tu pregunta…"
+                            className="min-w-0 flex-1 resize-none bg-transparent py-1 text-base leading-snug sm:text-sm outline-none placeholder:text-muted-foreground disabled:opacity-60"
+                        />
+                        <button type="submit" aria-label="Enviar pregunta" disabled={cargando || !texto.trim() || desactivado}
+                            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground disabled:opacity-40">
+                            <Send className="h-[18px] w-[18px]" />
+                        </button>
+                    </div>
+                    <p className="text-[11px] text-muted-foreground">
+                        Puede equivocarse: revisa las cifras importantes. Solo consulta datos, no cambia nada.
+                    </p>
+                </form>
+            </aside>
+        </>
+    );
+}

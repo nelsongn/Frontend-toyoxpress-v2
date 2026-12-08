@@ -7,7 +7,8 @@ import { Header } from "@/components/layout/Header";
 import { useAuthStore } from "@/lib/store/useAuthStore";
 import { Loader2 } from "lucide-react";
 import { api } from "@/lib/api";
-import { inicioPara, veSeccionesGenerales } from "@/lib/permissions";
+import { inicioPara, tienePermiso, veSeccionesGenerales } from "@/lib/permissions";
+import { AsistenteFlotante } from "@/components/asistente/AsistenteFlotante";
 
 // Páginas que solo ve quien entra por el Dashboard (ver veSeccionesGenerales).
 const PAGINAS_GENERALES = ["/"];
@@ -168,6 +169,8 @@ export default function ClientLayout({ children }: { children: React.ReactNode }
                     {children}
                 </main>
             </div>
+            {/* Asistente de Análisis: solo para quien tiene "Acceso a Análisis" */}
+            {tienePermiso(permissions, "verAnalitica") && <AsistenteFlotante />}
         </div>
     );
 }
