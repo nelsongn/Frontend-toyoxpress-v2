@@ -6,6 +6,7 @@ import {
     ShoppingCart,
     Clock,
     ChartColumn,
+    History,
     type LucideIcon,
 } from "lucide-react";
 
@@ -106,6 +107,14 @@ export const MODULOS_PERMISOS: ModuloPermisos[] = [
             { key: "modificarUsuarios", label: "Editar usuarios y permisos" },
             { key: "eliminarUsuarios", label: "Eliminar usuarios" },
         ],
+    },
+    {
+        id: "actividad",
+        titulo: "Actividad",
+        descripcion: "Qué hizo cada usuario y cuándo entró: movimientos, pedidos, órdenes de compra, cambios de usuarios y consultas sensibles.",
+        icon: History,
+        acceso: { key: "verActividad", label: "Acceso a Actividad" },
+        permisos: [],
     },
     {
         id: "horarios",
