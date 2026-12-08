@@ -31,8 +31,11 @@ export const textoNotas = (m: Movimiento) =>
 export const esEgreso = (m: Movimiento) =>
     m.movimiento === "egreso" || (!m.movimiento && (m.identificador || "").toUpperCase().startsWith("E-"));
 
-/** Aprobado: con nro de aprobación, marcado como aprobado o de CajaChica (se aprueba con su identificador). */
-export const esAprobado = (m: Movimiento) => !!m.vale || m.status === "aprobado" || m.cuenta === "CajaChica";
+/**
+ * Aprobado: con nro de aprobación, o de CajaChica (se aprueba con su identificador). Misma regla que el
+ * servidor para saldos y pendientes: la marca "aprobado" sin número no cuenta.
+ */
+export const esAprobado = (m: Movimiento) => !!m.vale?.trim() || m.cuenta === "CajaChica";
 
 export const identificadorDe = (m: Movimiento) => m.identificador || `ID-${m.id ?? ""}`;
 
