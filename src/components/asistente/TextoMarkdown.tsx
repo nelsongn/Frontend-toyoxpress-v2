@@ -1,9 +1,11 @@
 import { Fragment, type ReactNode } from "react";
+import { BarChart3 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { GraficoAsistente, leerGrafico } from "./GraficoAsistente";
 
 /**
  * Markdown sencillo para las respuestas del asistente: títulos, listas, tablas, **negritas**,
- * _cursivas_, `código` y enlaces internos. Arma elementos de React (nunca HTML crudo), así el texto no puede inyectar nada.
+ * _cursivas_, `código`, bloques ```grafico (gráficos) y enlaces internos. Arma elementos de React (nunca HTML crudo), así el texto no puede inyectar nada.
  * Los enlaces solo pueden abrir algo de la app: [Cliente](cliente:ID), [FAC 123](factura:ID) y [CODIGO](repuesto:CODIGO).
  * Cualquier otro enlace se muestra como texto.
  */
@@ -64,6 +66,31 @@ export function TextoMarkdown({ texto, onEnlace }: { texto: string; onEnlace?: A
         const linea = lineas[i];
 
         if (!linea.trim()) { i++; continue; }
+
+        // Bloque ``` (```grafico se dibuja; otro lenguaje se muestra como código)
+        const cerca = linea.match(/^\s*```\s*([\w-]*)\s*$/);
+        if (cerca) {
+            const lenguaje = cerca[1].toLowerCase();
+            const contenido: string[] = [];
+            i++;
+            while (i < lineas.length && !/^\s*```\s*$/.test(lineas[i])) contenido.push(lineas[i++]);
+            const cerrado = i < lineas.length;
+            i++;
+            if (lenguaje === "grafico") {
+                const grafico = cerrado ? leerGrafico(contenido.join("\n")) : null;
+                bloques.push(grafico
+                    ? <GraficoAsistente key={k++} grafico={grafico} />
+                    : (
+                        <p key={k++} className="flex items-center gap-2 rounded-lg border border-dashed border-border px-3 py-4 text-xs text-muted-foreground">
+                            <BarChart3 className="h-4 w-4" aria-hidden="true" />
+                            {cerrado ? "No se pudo dibujar el gráfico." : "Preparando el gráfico…"}
+                        </p>
+                    ));
+            } else {
+                bloques.push(<pre key={k++} className="overflow-x-auto rounded-lg bg-muted px-3 py-2 font-mono text-xs">{contenido.join("\n")}</pre>);
+            }
+            continue;
+        }
 
         // Tabla: fila de títulos + separador |---|
         if (linea.includes("|") && i + 1 < lineas.length && esSeparador(lineas[i + 1])) {
@@ -126,6 +153,7 @@ export function TextoMarkdown({ texto, onEnlace }: { texto: string; onEnlace?: A
         const parrafo: string[] = [];
         while (
             i < lineas.length && lineas[i].trim() &&
+            !/^\s*```/.test(lineas[i]) &&
             !/^(#{1,4})\s+/.test(lineas[i]) &&
             !/^\s*([-*•]|\d+[.)])\s+/.test(lineas[i]) &&
             !(lineas[i].includes("|") && i + 1 < lineas.length && esSeparador(lineas[i + 1]))
