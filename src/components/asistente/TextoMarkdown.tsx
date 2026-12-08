@@ -3,21 +3,43 @@ import { cn } from "@/lib/utils";
 
 /**
  * Markdown sencillo para las respuestas del asistente: títulos, listas, tablas, **negritas**,
- * _cursivas_ y `código`. Arma elementos de React (nunca HTML crudo), así el texto no puede inyectar nada.
+ * _cursivas_, `código` y enlaces internos. Arma elementos de React (nunca HTML crudo), así el texto no puede inyectar nada.
+ * Los enlaces solo pueden abrir algo de la app: [Cliente](cliente:ID), [FAC 123](factura:ID) y [CODIGO](repuesto:CODIGO).
+ * Cualquier otro enlace se muestra como texto.
  */
 
-function enLinea(texto: string): ReactNode[] {
+export type TipoEnlace = "cliente" | "factura" | "repuesto";
+export type AlEnlace = (tipo: TipoEnlace, valor: string) => void;
+
+const TIPOS: TipoEnlace[] = ["cliente", "factura", "repuesto"];
+
+function enLinea(texto: string, onEnlace?: AlEnlace, clave = ""): ReactNode[] {
     const partes: ReactNode[] = [];
-    const patron = /(\*\*[^*]+\*\*|`[^`]+`|_[^_\s][^_]*_|\*[^*\s][^*]*\*)/g;
+    const patron = /(\[[^\]\n]+\]\([^)\s]+\)|\*\*[^*]+\*\*|`[^`]+`|_[^_\s][^_]*_|\*[^*\s][^*]*\*)/g;
     let ultimo = 0;
     let m: RegExpExecArray | null;
     let i = 0;
     while ((m = patron.exec(texto))) {
         if (m.index > ultimo) partes.push(texto.slice(ultimo, m.index));
         const t = m[0];
-        if (t.startsWith("**")) partes.push(<strong key={i++}>{t.slice(2, -2)}</strong>);
-        else if (t.startsWith("`")) partes.push(<code key={i++} className="rounded bg-muted px-1 font-mono text-[0.9em]">{t.slice(1, -1)}</code>);
-        else partes.push(<em key={i++}>{t.slice(1, -1)}</em>);
+        const k = `${clave}${i++}`;
+        if (t.startsWith("[")) {
+            const enlace = t.match(/^\[([^\]]+)\]\(([a-z]+):([^)]+)\)$/);
+            const etiqueta = (enlace?.[1] ?? t.slice(1, t.indexOf("]"))).replace(/\*\*/g, "");
+            const tipo = enlace?.[2] as TipoEnlace | undefined;
+            const valor = enlace?.[3]?.trim() ?? "";
+            const valido = tipo && TIPOS.includes(tipo) && valor && (tipo === "repuesto" || /^\d+$/.test(valor));
+            partes.push(valido && onEnlace
+                ? <button key={k} type="button" onClick={() => onEnlace(tipo, valor)}
+                    title={tipo === "cliente" ? "Abrir estado de cuenta" : tipo === "factura" ? "Abrir factura" : "Abrir ficha del repuesto"}
+                    className="inline rounded-sm text-left font-medium text-primary underline decoration-primary/40 underline-offset-2 hover:decoration-primary focus-visible:outline-2 focus-visible:outline-primary">
+                    {etiqueta}
+                </button>
+                : etiqueta);
+        }
+        else if (t.startsWith("**")) partes.push(<strong key={k}>{enLinea(t.slice(2, -2), onEnlace, `${k}-`)}</strong>);
+        else if (t.startsWith("`")) partes.push(<code key={k} className="rounded bg-muted px-1 font-mono text-[0.9em]">{t.slice(1, -1)}</code>);
+        else partes.push(<em key={k}>{enLinea(t.slice(1, -1), onEnlace, `${k}-`)}</em>);
         ultimo = m.index + t.length;
     }
     if (ultimo < texto.length) partes.push(texto.slice(ultimo));
@@ -31,7 +53,7 @@ function celdas(linea: string): string[] {
 const esSeparador = (linea: string) => /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/.test(linea);
 const pareceNumero = (c: string) => /^[-+]?[$]?\s?[\d.,]+\s?(%|días|u)?$/.test(c);
 
-export function TextoMarkdown({ texto }: { texto: string }) {
+export function TextoMarkdown({ texto, onEnlace }: { texto: string; onEnlace?: AlEnlace }) {
     const lineas = texto.replace(/\r\n/g, "\n").split("\n");
     const bloques: ReactNode[] = [];
     let i = 0;
@@ -62,7 +84,7 @@ export function TextoMarkdown({ texto }: { texto: string }) {
                             {filas.map((f, r) => (
                                 <tr key={r} className="border-t border-border">
                                     {f.map((c, j) => (
-                                        <td key={j} className={cn("px-2.5 py-1.5", (derecha[j] || pareceNumero(c)) && "whitespace-nowrap text-right font-mono tabular-nums")}>{enLinea(c)}</td>
+                                        <td key={j} className={cn("px-2.5 py-1.5", (derecha[j] || pareceNumero(c)) && "whitespace-nowrap text-right font-mono tabular-nums")}>{enLinea(c, onEnlace)}</td>
                                     ))}
                                 </tr>
                             ))}
@@ -76,7 +98,7 @@ export function TextoMarkdown({ texto }: { texto: string }) {
         // Títulos
         const titulo = linea.match(/^(#{1,4})\s+(.*)$/);
         if (titulo) {
-            bloques.push(<p key={k++} className="text-sm font-semibold">{enLinea(titulo[2])}</p>);
+            bloques.push(<p key={k++} className="text-sm font-semibold">{enLinea(titulo[2], onEnlace)}</p>);
             i++;
             continue;
         }
@@ -93,7 +115,7 @@ export function TextoMarkdown({ texto }: { texto: string }) {
             const Lista = numerada ? "ol" : "ul";
             bloques.push(
                 <Lista key={k++} className={numerada ? "list-decimal space-y-1 pl-5 text-sm leading-relaxed" : "list-disc space-y-1 pl-5 text-sm leading-relaxed"}>
-                    {items.map((it, j) => <li key={j}>{enLinea(it)}</li>)}
+                    {items.map((it, j) => <li key={j}>{enLinea(it, onEnlace)}</li>)}
                 </Lista>,
             );
             continue;
@@ -112,7 +134,7 @@ export function TextoMarkdown({ texto }: { texto: string }) {
         }
         bloques.push(
             <p key={k++} className="text-sm leading-relaxed">
-                {parrafo.map((p, j) => <Fragment key={j}>{j > 0 && <br />}{enLinea(p)}</Fragment>)}
+                {parrafo.map((p, j) => <Fragment key={j}>{j > 0 && <br />}{enLinea(p, onEnlace)}</Fragment>)}
             </p>,
         );
     }

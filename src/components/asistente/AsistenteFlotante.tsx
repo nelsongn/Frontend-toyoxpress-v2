@@ -2,13 +2,16 @@
 
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { usePathname } from "next/navigation";
-import { Eye, History, Loader2, Maximize2, Minimize2, Plus, Send, Sparkles, X } from "lucide-react";
+import { Eye, History, Loader2, Maximize2, Minimize2, Plus, Send, Sparkles, Square, X } from "lucide-react";
 import axios from "axios";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { useAuthStore } from "@/lib/store/useAuthStore";
 import { ordenarContexto, useContexto } from "@/lib/store/useContextoAsistente";
-import { TextoMarkdown } from "./TextoMarkdown";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { EstadoCuenta } from "@/components/analisis/EstadoCuentaCliente";
+import { FacturaModal, FichaRepuestoModal } from "@/components/analisis/FacturaYRepuesto";
+import { TextoMarkdown, type TipoEnlace } from "./TextoMarkdown";
 import { HistorialAsistente } from "./HistorialAsistente";
 
 /**
@@ -99,6 +102,91 @@ const SUGERENCIAS_CONTEXTO: Record<string, string[]> = {
 /** Guarda la conversación en la pestaña del navegador: no se pierde al recargar (sí al cerrar la pestaña). */
 const CLAVE_GUARDADO = (usuario: string | null) => `toyoxpress-asistente:${usuario ?? ""}`;
 
+/** Aviso mientras consulta: "Consultando cobranza…" */
+const avisoHerramienta = (nombre: string) => `Consultando ${(NOMBRES_HERRAMIENTA[nombre] ?? "los datos").toLowerCase()}…`;
+
+type Respuesta = { respuesta: string; herramientas?: string[]; conversacionId?: number | null };
+type EnVivo = { texto: string; herramientas: string[]; aviso: string; escribiendo: boolean };
+
+/** Error que no amerita volver a intentar por la vía sin streaming (ya respondió el servidor). */
+class ErrorRespuesta extends Error { }
+
+/**
+ * Pregunta por /asistente/preguntar-en-vivo (eventos del servidor) e informa cada paso.
+ * Devuelve null si el servidor no tiene esa ruta o la red falló antes del primer evento: entonces se usa /preguntar.
+ */
+async function preguntarEnVivo(cuerpo: object, senal: AbortSignal, alEvento: (evento: string, datos: Record<string, unknown>) => void): Promise<Respuesta | null> {
+    let r: Response;
+    try {
+        r = await fetch(`${api.defaults.baseURL}/asistente/preguntar-en-vivo`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json", Authorization: `Bearer ${useAuthStore.getState().token ?? ""}`, Accept: "text/event-stream" },
+            body: JSON.stringify(cuerpo),
+            signal: senal,
+        });
+    } catch (e) {
+        if (senal.aborted) throw e;
+        return null;
+    }
+    if (r.status === 401) {
+        useAuthStore.getState().logout();
+        window.location.href = "/login";
+        throw new ErrorRespuesta("Tu sesión expiró.");
+    }
+    if (r.status === 404) return null;
+    if (!r.ok || !r.body) {
+        const datos = await r.json().catch(() => null) as { message?: string } | null;
+        throw new ErrorRespuesta(datos?.message ?? "El asistente no pudo responder. Intenta de nuevo.");
+    }
+
+    const lector = r.body.getReader();
+    const decodificador = new TextDecoder();
+    let pendiente = "";
+    let final: Respuesta | null = null;
+    for (; ;) {
+        const { done, value } = await lector.read();
+        if (done) break;
+        pendiente += decodificador.decode(value, { stream: true });
+        let corte: number;
+        while ((corte = pendiente.indexOf("\n\n")) >= 0) {
+            const bloque = pendiente.slice(0, corte);
+            pendiente = pendiente.slice(corte + 2);
+            let evento = "message";
+            let datos = "";
+            for (const linea of bloque.split("\n")) {
+                if (linea.startsWith("event:")) evento = linea.slice(6).trim();
+                else if (linea.startsWith("data:")) datos += linea.slice(5).trim();
+            }
+            if (!datos) continue; // latido
+            const json = JSON.parse(datos) as Record<string, unknown>;
+            if (evento === "error") throw new ErrorRespuesta(String(json.message ?? "El asistente no pudo responder."));
+            if (evento === "fin") final = json as unknown as Respuesta;
+            else alEvento(evento, json);
+        }
+    }
+    if (!final) throw new ErrorRespuesta("Se cortó la conexión con el asistente. Intenta de nuevo.");
+    return final;
+}
+
+/** Fecha local AAAA-MM-DD (respaldo si el servidor no informa la fecha de los datos). */
+const hoyLocal = () => {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+};
+
+/** Fichas con las consultas que hizo el asistente */
+function Consultas({ herramientas }: { herramientas?: string[] }) {
+    if (!herramientas?.length) return null;
+    return (
+        <div className="flex flex-wrap gap-1.5 text-[11px] text-muted-foreground">
+            <span className="py-0.5">Consultó:</span>
+            {[...new Set(herramientas)].map((h) => (
+                <span key={h} className="rounded-md bg-muted px-2 py-0.5">{NOMBRES_HERRAMIENTA[h] ?? h}</span>
+            ))}
+        </div>
+    );
+}
+
 function paginaActual(pathname: string) {
     if (pathname === "/") return { nombre: "Dashboard", sugerencias: SUGERENCIAS_GENERALES };
     return PAGINAS.find((p) => pathname.startsWith(p.prefijo)) ?? { nombre: "", sugerencias: SUGERENCIAS_GENERALES };
@@ -111,7 +199,12 @@ export function AsistenteFlotante() {
     const [mensajes, setMensajes] = useState<Mensaje[]>([]);
     const [texto, setTexto] = useState("");
     const [cargando, setCargando] = useState(false);
-    const [estado, setEstado] = useState<{ disponible: boolean; historial: boolean } | null>(null);
+    const [estado, setEstado] = useState<{ disponible: boolean; historial: boolean; hoy: string | null } | null>(null);
+    // Respuesta que va llegando (texto y consultas) y el control para detenerla
+    const [enVivo, setEnVivo] = useState<EnVivo | null>(null);
+    const detenerRef = useRef<AbortController | null>(null);
+    // Cliente, factura o repuesto abierto desde un enlace de la respuesta
+    const [enlace, setEnlace] = useState<{ tipo: TipoEnlace; valor: string } | null>(null);
     // Conversación guardada en el historial del servidor (null = nueva o sin historial)
     const [conversacionId, setConversacionId] = useState<number | null>(null);
     const [vista, setVista] = useState<"chat" | "historial">("chat");
@@ -156,26 +249,30 @@ export function AsistenteFlotante() {
     useEffect(() => {
         if (!abierto || estado) return;
         api.get("/asistente/estado")
-            .then((r) => setEstado({ disponible: !!r.data?.disponible, historial: !!r.data?.historial }))
-            .catch(() => setEstado({ disponible: false, historial: false }));
+            .then((r) => setEstado({ disponible: !!r.data?.disponible, historial: !!r.data?.historial, hoy: r.data?.hoy ?? null }))
+            .catch(() => setEstado({ disponible: false, historial: false, hoy: null }));
     }, [abierto, estado]);
 
     useEffect(() => {
-        finRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
-    }, [mensajes, cargando]);
+        finRef.current?.scrollIntoView({ behavior: enVivo ? "auto" : "smooth", block: "end" });
+    }, [mensajes, cargando, enVivo]);
+
+    // Si se desmonta (cierre de sesión, recarga) con una pregunta en curso, se corta
+    useEffect(() => () => detenerRef.current?.abort(), []);
 
     // Esc cierra el panel. Si se pulsa dentro del asistente no llega a la factura o ficha abierta detrás.
     useEffect(() => {
         if (!abierto) return;
         const alPresionar = (e: globalThis.KeyboardEvent) => {
-            if (e.key !== "Escape") return;
+            // Con una factura o ficha abierta desde un enlace, Esc cierra esa ventana y no el asistente
+            if (e.key !== "Escape" || enlace) return;
             if (e.target instanceof Node && ventanaRef.current?.contains(e.target)) e.stopPropagation();
             setAbierto(false);
             setAmpliado(false);
         };
         window.addEventListener("keydown", alPresionar, true);
         return () => window.removeEventListener("keydown", alPresionar, true);
-    }, [abierto]);
+    }, [abierto, enlace]);
 
     // Con una factura, ficha u otro diálogo abierto (Radix, modal), el diálogo atrapa el foco y se cierra
     // con cualquier clic fuera. Para poder preguntar por "esta factura", lo que pasa dentro del asistente
@@ -210,23 +307,58 @@ export function AsistenteFlotante() {
         setMensajes(conversacion);
         setTexto("");
         setCargando(true);
+        const cuerpo = {
+            mensajes: conversacion.filter((m) => !m.error).map((m) => ({ rol: m.rol, texto: m.texto })),
+            pagina: enPantalla,
+            conversacionId,
+        };
+        const detener = new AbortController();
+        detenerRef.current = detener;
+        // Tope de espera por si el servidor no contesta (el servidor corta a los 150 s)
+        const tope = setTimeout(() => detener.abort("tiempo"), 175_000);
+        setEnVivo({ texto: "", herramientas: [], aviso: "Pensando…", escribiendo: false });
         try {
-            const r = await api.post("/asistente/preguntar", {
-                mensajes: conversacion.filter((m) => !m.error).map((m) => ({ rol: m.rol, texto: m.texto })),
-                pagina: enPantalla,
-                conversacionId,
-            }, { timeout: 170_000 });
-            setMensajes((prev) => [...prev, { rol: "asistente", texto: r.data.respuesta, herramientas: r.data.herramientas }]);
-            if (typeof r.data.conversacionId === "number") setConversacionId(r.data.conversacionId);
+            let r = await preguntarEnVivo(cuerpo, detener.signal, (evento, datos) => {
+                setEnVivo((v) => {
+                    if (!v) return v;
+                    if (evento === "herramienta") {
+                        const nombre = String(datos.nombre ?? "");
+                        return { ...v, herramientas: [...v.herramientas, nombre], aviso: avisoHerramienta(nombre), escribiendo: false };
+                    }
+                    if (evento === "texto") return { ...v, texto: v.texto + String(datos.delta ?? ""), escribiendo: true };
+                    // Nueva vuelta tras consultar: lo escrito antes ("voy a revisar…") era un preámbulo
+                    if (evento === "vuelta") return { ...v, texto: "", aviso: v.herramientas.length ? "Analizando…" : v.aviso, escribiendo: false };
+                    return v;
+                });
+            });
+            // Servidor sin respuesta en vivo (o la red falló antes de empezar): se pregunta de la forma anterior
+            if (!r) r = (await api.post("/asistente/preguntar", cuerpo, { timeout: 170_000, signal: detener.signal })).data as Respuesta;
+            setMensajes((prev) => [...prev, { rol: "asistente", texto: r.respuesta, herramientas: r.herramientas }]);
+            if (typeof r.conversacionId === "number") setConversacionId(r.conversacionId);
         } catch (e) {
-            const err = axios.isAxiosError(e) ? e : null;
-            const mensaje = (err?.response?.data as { message?: string } | undefined)?.message
-                ?? (err?.code === "ECONNABORTED" ? "La pregunta tardó demasiado. Prueba con algo más acotado." : "No se pudo conectar con el asistente.");
+            let mensaje: string;
+            if (detener.signal.aborted) {
+                mensaje = detener.signal.reason === "tiempo"
+                    ? "La pregunta tardó demasiado. Prueba con algo más acotado."
+                    : "Detuviste la respuesta.";
+            } else if (e instanceof ErrorRespuesta) {
+                mensaje = e.message;
+            } else if (axios.isAxiosError(e)) {
+                mensaje = (e.response?.data as { message?: string } | undefined)?.message
+                    ?? (e.code === "ECONNABORTED" ? "La pregunta tardó demasiado. Prueba con algo más acotado." : "No se pudo conectar con el asistente.");
+            } else {
+                mensaje = "Se cortó la conexión con el asistente. Intenta de nuevo.";
+            }
             setMensajes((prev) => [...prev, { rol: "asistente", texto: mensaje, error: true }]);
         } finally {
+            clearTimeout(tope);
+            detenerRef.current = null;
+            setEnVivo(null);
             setCargando(false);
         }
     };
+
+    const abrirEnlace = (tipo: TipoEnlace, valor: string) => setEnlace({ tipo, valor });
 
     const nuevaConversacion = () => {
         setMensajes([]);
@@ -284,13 +416,15 @@ export function AsistenteFlotante() {
 
     return (
         <>
-            {ampliado && <div className="fixed inset-0 z-[55] bg-black/30" onClick={() => setAmpliado(false)} aria-hidden="true" />}
+            {ampliado && !enlace && <div className="fixed inset-0 z-[55] bg-black/30" onClick={() => setAmpliado(false)} aria-hidden="true" />}
             <aside
                 ref={ventanaRef}
                 aria-label="Asistente"
                 className={cn(
                     // pointer-events-auto: con un diálogo abierto, Radix desactiva los clics en el resto de la página
-                    "pointer-events-auto fixed z-[60] flex flex-col overflow-hidden border-border bg-background shadow-2xl print:hidden",
+                    // Con una factura o ficha abierta desde un enlace, queda debajo de esa ventana (z-50)
+                    "pointer-events-auto fixed flex flex-col overflow-hidden border-border bg-background shadow-2xl print:hidden",
+                    enlace ? "z-40" : "z-[60]",
                     ampliado
                         ? "inset-0 md:inset-x-[8%] md:inset-y-6 md:rounded-xl md:border"
                         // Ventana flotante abajo a la derecha (donde está el botón); en el teléfono, pantalla completa
@@ -374,24 +508,23 @@ export function AsistenteFlotante() {
                         </div>
                     ) : (
                         <div key={i} className="flex flex-col gap-2">
-                            {!!m.herramientas?.length && (
-                                <div className="flex flex-wrap gap-1.5 text-[11px] text-muted-foreground">
-                                    <span className="py-0.5">Consultó:</span>
-                                    {[...new Set(m.herramientas)].map((h) => (
-                                        <span key={h} className="rounded-md bg-muted px-2 py-0.5">{NOMBRES_HERRAMIENTA[h] ?? h}</span>
-                                    ))}
-                                </div>
-                            )}
+                            <Consultas herramientas={m.herramientas} />
                             {m.error
                                 ? <p className="text-sm text-red-600 dark:text-red-400">{m.texto}</p>
-                                : <TextoMarkdown texto={m.texto} />}
+                                : <TextoMarkdown texto={m.texto} onEnlace={abrirEnlace} />}
                         </div>
                     ))}
 
                     {cargando && (
-                        <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                            <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-                            Consultando los datos…
+                        <div className="flex flex-col gap-2" aria-live="polite">
+                            <Consultas herramientas={enVivo?.herramientas} />
+                            {!!enVivo?.texto && <TextoMarkdown texto={enVivo.texto} onEnlace={abrirEnlace} />}
+                            {!enVivo?.escribiendo && (
+                                <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                                    <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                                    {enVivo?.aviso ?? "Consultando los datos…"}
+                                </div>
+                            )}
                         </div>
                     )}
                     <div ref={finRef} />
@@ -412,10 +545,17 @@ export function AsistenteFlotante() {
                             placeholder="Escribe tu pregunta…"
                             className="min-w-0 flex-1 resize-none bg-transparent py-1 text-base leading-snug sm:text-sm outline-none placeholder:text-muted-foreground disabled:opacity-60"
                         />
-                        <button type="submit" aria-label="Enviar pregunta" disabled={cargando || !texto.trim() || desactivado}
-                            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground disabled:opacity-40">
-                            <Send className="h-[18px] w-[18px]" />
-                        </button>
+                        {cargando ? (
+                            <button type="button" aria-label="Detener respuesta" title="Detener" onClick={() => detenerRef.current?.abort()}
+                                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-border bg-background text-foreground hover:bg-muted">
+                                <Square className="h-4 w-4 fill-current" />
+                            </button>
+                        ) : (
+                            <button type="submit" aria-label="Enviar pregunta" disabled={!texto.trim() || desactivado}
+                                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground disabled:opacity-40">
+                                <Send className="h-[18px] w-[18px]" />
+                            </button>
+                        )}
                     </div>
                     <p className="text-[11px] text-muted-foreground">
                         Puede equivocarse: revisa las cifras importantes. Solo consulta datos, no cambia nada.
@@ -423,6 +563,17 @@ export function AsistenteFlotante() {
                 </form>
                 </>)}
             </aside>
+
+            <FacturaModal documentoId={enlace?.tipo === "factura" ? Number(enlace.valor) : null} onClose={() => setEnlace(null)} />
+            <FichaRepuestoModal codigo={enlace?.tipo === "repuesto" ? enlace.valor : null} onClose={() => setEnlace(null)} />
+            {enlace?.tipo === "cliente" && (
+                <Dialog open onOpenChange={(a) => !a && setEnlace(null)}>
+                    <DialogContent showCloseButton={false} className="max-h-[90vh] overflow-y-auto p-4 sm:max-w-[960px] sm:p-6">
+                        <DialogTitle className="sr-only">Estado de cuenta del cliente</DialogTitle>
+                        <EstadoCuenta clienteId={Number(enlace.valor)} hasta={estado?.hoy ?? hoyLocal()} onCerrar={() => setEnlace(null)} />
+                    </DialogContent>
+                </Dialog>
+            )}
         </>
     );
 }
