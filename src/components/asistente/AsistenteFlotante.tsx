@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { usePathname } from "next/navigation";
-import { Eye, History, Loader2, Maximize2, Minimize2, Plus, Send, Sparkles, Square, X } from "lucide-react";
+import { Eye, FileSpreadsheet, History, Loader2, Maximize2, Minimize2, Plus, Send, Sparkles, Square, X } from "lucide-react";
 import axios from "axios";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
@@ -12,6 +12,7 @@ import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { EstadoCuenta } from "@/components/analisis/EstadoCuentaCliente";
 import { FacturaModal, FichaRepuestoModal } from "@/components/analisis/FacturaYRepuesto";
 import { TextoMarkdown, type TipoEnlace } from "./TextoMarkdown";
+import { exportarExcel, hojasDeRespuesta } from "./exportarExcel";
 import { HistorialAsistente } from "./HistorialAsistente";
 
 /**
@@ -512,6 +513,14 @@ export function AsistenteFlotante() {
                             {m.error
                                 ? <p className="text-sm text-red-600 dark:text-red-400">{m.texto}</p>
                                 : <TextoMarkdown texto={m.texto} onEnlace={abrirEnlace} />}
+                            {!m.error && hojasDeRespuesta(m.texto).length > 0 && (
+                                <button type="button" onClick={() => exportarExcel(m.texto, mensajes[i - 1]?.texto ?? "")}
+                                    title="Descarga las tablas y gráficos de esta respuesta en un Excel"
+                                    className="flex items-center gap-1.5 self-start rounded-md border border-border bg-background px-2.5 py-1 text-xs font-medium text-muted-foreground hover:border-primary/50 hover:text-foreground">
+                                    <FileSpreadsheet className="h-3.5 w-3.5" aria-hidden="true" />
+                                    Pásalo a Excel
+                                </button>
+                            )}
                         </div>
                     ))}
 

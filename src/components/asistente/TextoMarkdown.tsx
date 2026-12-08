@@ -49,11 +49,11 @@ function enLinea(texto: string, onEnlace?: AlEnlace, clave = ""): ReactNode[] {
     return partes;
 }
 
-function celdas(linea: string): string[] {
+export function celdas(linea: string): string[] {
     return linea.trim().replace(/^\|/, "").replace(/\|$/, "").split("|").map((c) => c.trim());
 }
 
-const esSeparador = (linea: string) => /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/.test(linea);
+export const esSeparador = (linea: string) => /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/.test(linea);
 const pareceNumero = (c: string) => /^[-+]?[$]?\s?[\d.,]+\s?(%|días|u)?$/.test(c);
 
 export function TextoMarkdown({ texto, onEnlace }: { texto: string; onEnlace?: AlEnlace }) {
