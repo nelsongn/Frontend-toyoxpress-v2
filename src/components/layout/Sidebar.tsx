@@ -8,7 +8,6 @@ import { cn } from "@/lib/utils";
 import { LogOut, MapPin, X, PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import { useAuthStore } from "@/lib/store/useAuthStore";
 import { useRouter } from "next/navigation";
-import { MapModal } from "./MapModal";
 import { api, BASE_URL } from "@/lib/api";
 import { tienePermiso, veSeccionesGenerales } from "@/lib/permissions";
 import { navigation, type ItemNavegacion } from "./navegacion";
@@ -50,7 +49,6 @@ export function Sidebar({ onClose }: { onClose?: () => void }) {
     const pathname = usePathname();
     const logout = useAuthStore((state) => state.logout);
     const router = useRouter();
-    const [mapOpen, setMapOpen] = useState(false);
     const [modal, setModal] = useState<ItemNavegacion["modal"] | null>(null);
     const permissions = useAuthStore((state) => state.permissions);
     const verGenerales = veSeccionesGenerales(permissions);
@@ -211,16 +209,19 @@ export function Sidebar({ onClose }: { onClose?: () => void }) {
             </nav>
 
             <div className="space-y-0.5 border-t border-border px-2 py-3">
-                {verGenerales && (
-                    <button
-                        type="button"
-                        onClick={() => setMapOpen(true)}
+                {/* El mapa usa los clientes de Pedidos y Clientes (backend /api/mapa pide verPedidos) */}
+                {tienePermiso(permissions, "verPedidos") && (
+                    <Link
+                        href="/mapa"
+                        prefetch={false}
+                        onClick={() => onClose && onClose()}
+                        aria-current={esActivo("/mapa") ? "page" : undefined}
                         title={contraido ? "Mapa de clientes" : undefined}
-                        className={cn(claseItem(false, contraido), "w-full")}
+                        className={claseItem(esActivo("/mapa"), contraido)}
                     >
                         <MapPin className="h-5 w-5 flex-shrink-0" aria-hidden="true" />
                         <span className={cn(contraido && "md:sr-only")}>Mapa de clientes</span>
-                    </button>
+                    </Link>
                 )}
                 {/* Gris en reposo; rojo solo al pasar el mouse */}
                 <button
@@ -258,7 +259,6 @@ export function Sidebar({ onClose }: { onClose?: () => void }) {
                 </button>
             </div>
 
-            <MapModal open={mapOpen} onOpenChange={setMapOpen} />
             {modal === "listaPrecios" && (
                 <ListaPreciosModal open onOpenChange={(abierto) => { if (!abierto) setModal(null); }} />
             )}
