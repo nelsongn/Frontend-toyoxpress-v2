@@ -20,9 +20,11 @@ interface Props {
     lineas: Linea[];
     onCantidadChange: (index: number, value: number | '') => void;
     onRemove: (index: number) => void;
+    /** Repuestos que salen rebajados en la lista de precios: código (en mayúsculas) → precio rebajado. */
+    rebajados?: Record<string, number>;
 }
 
-export function CartTable({ lineas, onCantidadChange, onRemove }: Props) {
+export function CartTable({ lineas, onCantidadChange, onRemove, rebajados = {} }: Props) {
     const consultarPrecios = useAuthStore((state: any) => state.permissions?.consultarPrecios);
 
     const totalGeneral = lineas.reduce((s, l) => s + l.total, 0);
@@ -54,10 +56,20 @@ export function CartTable({ lineas, onCantidadChange, onRemove }: Props) {
                         </tr>
                     </thead>
                     <tbody className="divide-y divide-border">
-                        {lineas.map((l, i) => (
-                            <tr key={i} className="hover:bg-muted/20 transition-colors">
-                                <td className="px-3 py-2 font-mono text-xs text-muted-foreground">{l.codigo}</td>
-                                <td className="px-3 py-2 font-medium text-foreground">{l.nombre}</td>
+                        {lineas.map((l, i) => {
+                            const precioRebajado = rebajados[l.codigo.trim().toUpperCase()];
+                            const rebajado = precioRebajado !== undefined;
+                            return (
+                            <tr key={i} className={rebajado ? "bg-red-50" : "hover:bg-muted/20 transition-colors"}>
+                                <td className={`px-3 py-2 font-mono text-xs ${rebajado ? 'text-red-700 font-semibold' : 'text-muted-foreground'}`}>{l.codigo}</td>
+                                <td className="px-3 py-2 font-medium text-foreground">
+                                    {l.nombre}
+                                    {rebajado && (
+                                        <span className="ml-2 inline-block text-[10px] font-bold uppercase px-1.5 py-0.5 rounded bg-red-600 text-white align-middle">
+                                            Rebajado
+                                        </span>
+                                    )}
+                                </td>
                                 <td className="px-3 py-2 text-foreground text-xs font-semibold">{l.referencia || "—"}</td>
                                 <td className="px-3 py-2 text-muted-foreground text-xs border-r border-border/50">{l.modelo || "—"}</td>
                                 <td className="px-3 py-2 text-center">
@@ -81,7 +93,16 @@ export function CartTable({ lineas, onCantidadChange, onRemove }: Props) {
                                         className="h-7 w-16 text-center mx-auto text-xs"
                                     />
                                 </td>
-                                {consultarPrecios && <td className="px-3 py-2 text-right text-muted-foreground">${l.precio.toFixed(2)}</td>}
+                                {consultarPrecios && (
+                                    <td className="px-3 py-2 text-right text-muted-foreground">
+                                        ${l.precio.toFixed(2)}
+                                        {rebajado && (
+                                            <span className="block text-[10px] font-semibold text-red-700 whitespace-nowrap" title="Precio con la rebaja del listado">
+                                                Rebajado ${precioRebajado.toFixed(2)}
+                                            </span>
+                                        )}
+                                    </td>
+                                )}
                                 {consultarPrecios && <td className="px-3 py-2 text-right font-semibold">${l.total.toFixed(2)}</td>}
                                 <td className="px-3 py-2">
                                     <button
@@ -92,7 +113,8 @@ export function CartTable({ lineas, onCantidadChange, onRemove }: Props) {
                                     </button>
                                 </td>
                             </tr>
-                        ))}
+                            );
+                        })}
                     </tbody>
                 </table>
             </div>
