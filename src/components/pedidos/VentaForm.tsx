@@ -147,6 +147,31 @@ export function VentaForm({ onSuccess }: Props) {
     const [showInventario, setShowInventario] = useState(false);
     const [tipoPrecio, setTipoPrecio] = useState<string>("Precio Minimo");
 
+    // Repuestos del carrito que salen rebajados en la lista de precios (código en mayúsculas → precio rebajado).
+    // Los clientes los piden por la rebaja sin decirlo: el aviso evita que se facturen a precio normal.
+    const [rebajados, setRebajados] = useState<Record<string, number>>({});
+    const claveRebajados = carrito.map(l => `${l.codigo}:${l.precio}`).join("|");
+    useEffect(() => {
+        if (!carrito.length) { setRebajados({}); return; }
+        let vigente = true;
+        const t = setTimeout(async () => {
+            try {
+                const r = await api.post(`/pedidos/rebajados`, {
+                    productos: carrito.map(l => ({ codigo: l.codigo, nombre: l.nombre, precio: l.precio })),
+                });
+                if (!vigente) return;
+                const mapa: Record<string, number> = {};
+                for (const x of r.data?.rebajados || []) mapa[String(x.codigo).trim().toUpperCase()] = Number(x.precioRebajado);
+                setRebajados(mapa);
+            } catch {
+                if (vigente) setRebajados({});
+            }
+        }, 400);
+        return () => { vigente = false; clearTimeout(t); };
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [claveRebajados]);
+    const cantidadRebajados = carrito.filter(l => rebajados[l.codigo.trim().toUpperCase()] !== undefined).length;
+
     // ── Sync Price Type with Client ─────────────────────────────────────────
     useEffect(() => {
         if (selectedCliente?.['Tipo de Precio']) {
@@ -344,7 +369,7 @@ export function VentaForm({ onSuccess }: Props) {
             const total = carritoLimpio.reduce((s, l) => s + l.total, 0);
             const items = carritoLimpio.reduce((s, l) => s + l.cantidad, 0);
 
-            await api.post(`/pedidos`, {
+            const r = await api.post(`/pedidos`, {
                 data: {
                     cliente: selectedCliente,
                     vendedor: useAuthStore.getState().name || 'Vendedor',
@@ -358,10 +383,19 @@ export function VentaForm({ onSuccess }: Props) {
                 },
             });
 
+            const enviadosRebajados: { codigo: string; nombre: string }[] = r.data?.rebajados || [];
+            const escapar = (t: string) => String(t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c] as string));
             Swal.fire({
-                icon: 'success',
+                icon: enviadosRebajados.length ? 'warning' : 'success',
                 title: '¡Pedido enviado!',
-                html: `El pedido para <b>${selectedCliente.Nombre}</b> fue encolado correctamente. Recibirás el PDF por email cuando se procese.`,
+                html: `El pedido para <b>${escapar(selectedCliente.Nombre)}</b> fue encolado correctamente. Recibirás el PDF por email cuando se procese.`
+                    + (enviadosRebajados.length
+                        ? `<div style="margin-top:12px;text-align:left;background:#fef2f2;border-left:4px solid #dc2626;padding:10px 12px;border-radius:4px;color:#7f1d1d;font-size:13px">
+                               <b>${enviadosRebajados.length === 1 ? '1 repuesto está' : `${enviadosRebajados.length} repuestos están`} en el listado de rebajados.</b>
+                               El PDF y el correo lo marcan en rojo para revisar el precio antes de facturar:
+                               <ul style="margin:6px 0 0 18px">${enviadosRebajados.map(x => `<li><b>${escapar(x.codigo)}</b> ${escapar(x.nombre)}</li>`).join('')}</ul>
+                           </div>`
+                        : ''),
                 confirmButtonText: 'OK',
             });
 
@@ -499,7 +533,16 @@ export function VentaForm({ onSuccess }: Props) {
                 {selectedCliente && (
                     <div className="bg-card rounded-xl border border-border p-4">
                         <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-3">Carrito</p>
-                        <CartTable lineas={carrito} onCantidadChange={cambiarCantidad} onRemove={eliminarLinea} />
+                        {cantidadRebajados > 0 && (
+                            <div className="mb-3 flex items-start gap-2 rounded-lg border border-red-300 bg-red-50 px-3 py-2.5 text-sm text-red-800">
+                                <Tag className="h-4 w-4 mt-0.5 shrink-0 text-red-600" />
+                                <p>
+                                    <b>{cantidadRebajados === 1 ? '1 repuesto está' : `${cantidadRebajados} repuestos están`} en el listado de rebajados.</b>{' '}
+                                    Confirma con el cliente el precio. El pedido saldrá marcado en rojo para que se revise antes de facturar.
+                                </p>
+                            </div>
+                        )}
+                        <CartTable lineas={carrito} onCantidadChange={cambiarCantidad} onRemove={eliminarLinea} rebajados={rebajados} />
                     </div>
                 )}
 
