@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { Suspense, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { ShoppingCart, ClipboardList } from "lucide-react";
 import { VentaForm } from "@/components/pedidos/VentaForm";
 import { HistorialPedidos } from "@/components/pedidos/HistorialPedidos";
@@ -9,6 +10,17 @@ import RequirePermission from "@/components/auth/RequirePermission";
 type Tab = "nueva" | "historial";
 
 export default function PedidosPage() {
+    // useSearchParams pide Suspense en Next.js
+    return (
+        <Suspense fallback={null}>
+            <Pedidos />
+        </Suspense>
+    );
+}
+
+function Pedidos() {
+    // ?cliente=<RIF>: viene del mapa de clientes ("Nueva venta") con el cliente ya elegido
+    const clienteRif = useSearchParams().get("cliente");
     const [tab, setTab] = useState<Tab>("nueva");
     const [refreshTrigger, setRefreshTrigger] = useState(0);
 
@@ -50,7 +62,7 @@ export default function PedidosPage() {
                 {/* Tab content */}
                 <div className="flex-1 overflow-auto">
                     {tab === "nueva" && (
-                        <VentaForm onSuccess={() => { setRefreshTrigger(n => n + 1); setTab("historial"); }} />
+                        <VentaForm clienteRif={clienteRif} onSuccess={() => { setRefreshTrigger(n => n + 1); setTab("historial"); }} />
                     )}
                     {tab === "historial" && (
                         <HistorialPedidos refreshTrigger={refreshTrigger} />

@@ -62,6 +62,11 @@ export const MODULOS_PERMISOS: ModuloPermisos[] = [
         permisos: [
             { key: "verClientes", label: "Ver todos los clientes", ayuda: "Sin esto, solo ve los de su código de vendedor" },
             { key: "verExcel", label: "Exportar inventario a Excel" },
+            {
+                key: "ubicarClientes",
+                label: "Ubicar clientes en el mapa",
+                ayuda: "Poner, mover, confirmar y quitar puntos del mapa de clientes. Sin \"Ver todos los clientes\", solo los de su código",
+            },
         ],
     },
     {

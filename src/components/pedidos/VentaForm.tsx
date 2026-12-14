@@ -73,6 +73,8 @@ interface Linea {
 
 interface Props {
     onSuccess?: () => void;
+    /** RIF del cliente a dejar elegido al abrir (p. ej. desde el mapa de clientes). */
+    clienteRif?: string | null;
 }
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
@@ -112,7 +114,7 @@ const PRECIO_BADGE: Record<string, string> = {
 
 // ─── Component ────────────────────────────────────────────────────────────────
 
-export function VentaForm({ onSuccess }: Props) {
+export function VentaForm({ onSuccess, clienteRif }: Props) {
     const token = useAuthStore((state: any) => state.token);
     const vendedor = useAuthStore((state: any) => state.name) || "Vendedor";
     const consultarPrecios = useAuthStore((state: any) => state.permissions?.consultarPrecios);
@@ -212,6 +214,20 @@ export function VentaForm({ onSuccess }: Props) {
             finally { setClienteLoading(false); }
         }, 350);
     }, [token, backendUrl]);
+
+    // Cliente que llega elegido (?cliente=<RIF>): se busca una vez y se elige si el RIF coincide
+    const rifCargado = useRef<string | null>(null);
+    useEffect(() => {
+        if (!clienteRif || rifCargado.current === clienteRif) return;
+        rifCargado.current = clienteRif;
+        const limpio = (r: string) => r.replace(/[^0-9A-Za-z]/g, "").toUpperCase();
+        api.get(`/clientes`, { params: { search: clienteRif, limit: 5 } })
+            .then((r) => {
+                const c = (r.data.data || []).find((x: Cliente) => limpio(x.Rif || "") === limpio(clienteRif));
+                if (c) setSelectedCliente(c);
+            })
+            .catch(() => { /* se elige a mano */ });
+    }, [clienteRif]);
 
     // ── Product search ─────────────────────────────────────────────────────
 
