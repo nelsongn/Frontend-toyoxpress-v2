@@ -60,8 +60,8 @@ export function CartTable({ lineas, onCantidadChange, onRemove, rebajados = {} }
                             const precioRebajado = rebajados[l.codigo.trim().toUpperCase()];
                             const rebajado = precioRebajado !== undefined;
                             return (
-                            <tr key={i} className={rebajado ? "bg-red-50" : "hover:bg-muted/20 transition-colors"}>
-                                <td className={`px-3 py-2 font-mono text-xs ${rebajado ? 'text-red-700 font-semibold' : 'text-muted-foreground'}`}>{l.codigo}</td>
+                            <tr key={i} className={rebajado ? "bg-red-50 dark:bg-red-950" : "hover:bg-muted/20 transition-colors"}>
+                                <td className={`px-3 py-2 font-mono text-xs ${rebajado ? 'text-red-700 dark:text-red-300 font-semibold' : 'text-muted-foreground'}`}>{l.codigo}</td>
                                 <td className="px-3 py-2 font-medium text-foreground">
                                     {l.nombre}
                                     {rebajado && (
@@ -97,7 +97,7 @@ export function CartTable({ lineas, onCantidadChange, onRemove, rebajados = {} }
                                     <td className="px-3 py-2 text-right text-muted-foreground">
                                         ${l.precio.toFixed(2)}
                                         {rebajado && (
-                                            <span className="block text-[10px] font-semibold text-red-700 whitespace-nowrap" title="Precio con la rebaja del listado">
+                                            <span className="block text-[10px] font-semibold text-red-700 dark:text-red-300 whitespace-nowrap" title="Precio con la rebaja del listado">
                                                 Rebajado ${precioRebajado.toFixed(2)}
                                             </span>
                                         )}
