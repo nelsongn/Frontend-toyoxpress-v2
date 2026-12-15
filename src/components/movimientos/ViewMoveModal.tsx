@@ -15,6 +15,60 @@ import { es } from "date-fns/locale";
 import { api } from "@/lib/api";
 import { Badge } from "@/components/ui/badge";
 import RequirePermission from "@/components/auth/RequirePermission";
+import { Check, Copy } from "lucide-react";
+
+/** Copia un texto al portapapeles (con respaldo para navegadores viejos). */
+async function copiarTexto(texto: string): Promise<boolean> {
+    try {
+        if (navigator.clipboard && window.isSecureContext) {
+            await navigator.clipboard.writeText(texto);
+            return true;
+        }
+    } catch {
+        // sigue con el respaldo
+    }
+    const area = document.createElement("textarea");
+    area.value = texto;
+    area.setAttribute("readonly", "");
+    area.style.position = "fixed";
+    area.style.opacity = "0";
+    document.body.appendChild(area);
+    area.select();
+    let ok = false;
+    try {
+        ok = document.execCommand("copy");
+    } catch {
+        ok = false;
+    }
+    document.body.removeChild(area);
+    return ok;
+}
+
+function BotonCopiar({ texto, etiqueta }: { texto: string; etiqueta: string }) {
+    const [copiado, setCopiado] = useState(false);
+
+    const copiar = async () => {
+        if (await copiarTexto(texto)) {
+            setCopiado(true);
+            setTimeout(() => setCopiado(false), 1500);
+        } else {
+            alert("No se pudo copiar. Selecciona el texto y usa Ctrl+C.");
+        }
+    };
+
+    return (
+        <button
+            type="button"
+            onClick={copiar}
+            title={copiado ? "Copiado" : `Copiar ${etiqueta}`}
+            aria-label={`Copiar ${etiqueta}`}
+            className="no-print inline-flex items-center gap-1 rounded-md border border-border px-2 py-0.5 text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
+        >
+            {copiado ? <Check className="h-3.5 w-3.5 text-green-600" /> : <Copy className="h-3.5 w-3.5" />}
+            {copiado ? "Copiado" : "Copiar"}
+        </button>
+    );
+}
 
 interface ViewMoveModalProps {
     move: any | null;
@@ -134,7 +188,10 @@ export default function ViewMoveModal({ move, onClose, onSuccess, enfocarAprobac
                             </div>
 
                             <div className="space-y-1">
-                                <span className="text-sm font-semibold text-foreground">Concepto de movimiento</span>
+                                <div className="flex items-center justify-between gap-2">
+                                    <span className="text-sm font-semibold text-foreground">Concepto de movimiento</span>
+                                    {move.concepto && <BotonCopiar texto={String(move.concepto).toUpperCase()} etiqueta="concepto" />}
+                                </div>
                                 <p className="text-sm text-muted-foreground uppercase">
                                     {move.concepto}
                                 </p>
@@ -142,7 +199,13 @@ export default function ViewMoveModal({ move, onClose, onSuccess, enfocarAprobac
 
                             {move.notasEntrega?.length > 0 && (
                                 <div className="space-y-1">
-                                    <span className="text-sm font-semibold text-foreground">Delivery · notas de entrega</span>
+                                    <div className="flex items-center justify-between gap-2">
+                                        <span className="text-sm font-semibold text-foreground">Delivery · notas de entrega</span>
+                                        <BotonCopiar
+                                            texto={move.notasEntrega.map((n: number) => `NE ${String(n).padStart(5, "0")}`).join(", ")}
+                                            etiqueta="notas de entrega"
+                                        />
+                                    </div>
                                     <div className="flex flex-wrap gap-1.5">
                                         {move.notasEntrega.map((n: number) => (
                                             <span key={n} className="rounded-full bg-sky-100 px-2.5 py-0.5 text-xs font-medium text-sky-800 dark:bg-sky-950 dark:text-sky-300">
