@@ -121,6 +121,7 @@ export default function ClientLayout({ children }: { children: React.ReactNode }
     }, [token, isAuthPage]);
 
     const [sidebarOpen, setSidebarOpen] = useState(false);
+    const conAsistente = tienePermiso(permissions, "verAnalitica");
 
     // Show loading screen while hydration is in progress
     if (!_hasHydrated) {
@@ -165,12 +166,13 @@ export default function ClientLayout({ children }: { children: React.ReactNode }
 
             <div className="flex-1 flex flex-col min-w-0 h-full overflow-hidden">
                 <Header toggleSidebar={() => setSidebarOpen(!sidebarOpen)} />
-                <main className="flex-1 overflow-y-auto p-4 lg:p-8 bg-muted/30">
+                {/* Con el asistente, espacio extra abajo para que el botón "Preguntar" no tape el final de la página (paginado, totales) */}
+                <main className={`flex-1 overflow-y-auto p-4 lg:p-8 bg-muted/30 ${conAsistente ? "pb-24 md:pb-28 lg:pb-28" : ""}`}>
                     {children}
                 </main>
             </div>
             {/* Asistente de Análisis: solo para quien tiene "Acceso a Análisis" */}
-            {tienePermiso(permissions, "verAnalitica") && <AsistenteFlotante />}
+            {conAsistente && <AsistenteFlotante />}
         </div>
     );
 }
